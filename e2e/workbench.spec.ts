@@ -34,7 +34,7 @@ test.describe('Telluris CLM Workbench E2E & Visual Regression', () => {
     await expect(page.locator('main')).toBeVisible();
 
     await page.getByRole('button', { name: 'Frontier Lab' }).first().click();
-    await expect(page.getByText('Conformal Cert')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Conformal Cert' })).toBeVisible();
 
     await page.getByRole('button', { name: 'Nexus v2' }).first().click();
     await expect(page.getByText('Live Data & WQP')).toBeVisible();

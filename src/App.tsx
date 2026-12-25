@@ -576,7 +576,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#e8e3dc] dark:bg-[#0f0f0f] text-[#18181b] dark:text-[#f3f1ec] transition-colors duration-150">
+    <div className="min-h-screen flex flex-col overflow-x-hidden bg-[#e8e3dc] dark:bg-[#0f0f0f] text-[#18181b] dark:text-[#f3f1ec] transition-colors duration-150">
       {/* Bar 1: Clean Single-Row Top Navigation */}
       <header className="sticky top-0 z-30 bg-[#f4f1ea] dark:bg-[#141414] border-b border-[#cfc8bc] dark:border-[#262626]">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
@@ -788,7 +788,7 @@ export default function App() {
                 value={site.id}
                 onChange={(e) => setSiteId(e.target.value as BenchmarkSiteId)}
                 disabled={isReadOnlyView}
-                className="text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#f8f5ef] dark:bg-[#1a1a1a] border border-[#cfc8bc] dark:border-[#2e2e2e] rounded px-2.5 py-1 focus:outline-none focus:border-[#b91c1c] disabled:opacity-60"
+                className="max-w-[220px] sm:max-w-none text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#f8f5ef] dark:bg-[#1a1a1a] border border-[#cfc8bc] dark:border-[#2e2e2e] rounded px-2.5 py-1 focus:outline-none focus:border-[#b91c1c] disabled:opacity-60"
               >
                 <optgroup label="Global Benchmark Sites (9)">
                   {Object.values(BENCHMARK_SITES).map((s) => (
@@ -822,7 +822,7 @@ export default function App() {
                 value={jurisdiction.id}
                 onChange={(e) => setJurisdictionId(e.target.value as JurisdictionId)}
                 disabled={isReadOnlyView}
-                className="text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#f8f5ef] dark:bg-[#1a1a1a] border border-[#cfc8bc] dark:border-[#2e2e2e] rounded px-2.5 py-1 focus:outline-none focus:border-[#b91c1c] disabled:opacity-60"
+                className="max-w-[220px] sm:max-w-none text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#f8f5ef] dark:bg-[#1a1a1a] border border-[#cfc8bc] dark:border-[#2e2e2e] rounded px-2.5 py-1 focus:outline-none focus:border-[#b91c1c] disabled:opacity-60"
               >
                 <optgroup label="Global Rule Graphs (7)">
                   {Object.values(JURISDICTIONS).map((j) => (

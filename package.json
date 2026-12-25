@@ -2,9 +2,9 @@
   "name": "telluris-clm",
   "private": true,
   "version": "4.0.0",
-  "license": "MIT",
+  "license": "AGPL-3.0-or-later",
   "description": "Causal-stochastic contaminated land decision science workbench with censoring-aware econometrics, advection-dispersion SPDE kriging, DRO-CVaR beneficial reuse, dynamic causal CSMs, digital twins, and conformalized inverse-design portfolio optimization.",
-  "author": "Samuel Asumadu Sarkodie <asumadusarkodiesamuel@yahoo.com> (https://orcid.org/0000-0001-5035-5983)",
+  "author": "Samuel Asumadu Sarkodie, El99Link Research and Technologies LTD <asumadusarkodiesamuel@yahoo.com> (https://orcid.org/0000-0001-5035-5983)",
   "type": "module",
   "scripts": {
     "dev": "vite --port=3000 --host=0.0.0.0",

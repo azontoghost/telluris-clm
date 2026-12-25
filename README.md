@@ -79,6 +79,16 @@ Optional environment variables in `.env` (see `.env.example`):
 
 ---
 
-## License
+## License & IP Protection
 
-Released under the [MIT License](LICENSE).
+`Copyright (c) 2026 El99Link Research and Technologies LTD, Kumasi, Ghana` (Principal Investigator: Dr. Samuel Asumadu Sarkodie, ORCID `0000-0001-5035-5983`).
+
+Telluris CLM follows an asset-separated licensing matrix:
+
+| Asset | License | Notes |
+| --- | --- | --- |
+| **Core Web Workbench & Modeling Engines** (`src/`, `cli/`) | **Dual License:** `AGPL-3.0-or-later` + El99Link Commercial Enterprise License | Full academic reproducibility; commercial/SaaS/proprietary deployments require a paid license ([COMMERCIAL_LICENSE.md](COMMERCIAL_LICENSE.md)). |
+| **Statistical & Econometric Packages** (`packages/telluris-python/`, `packages/telluris-r/`, `packages/telluris-wasm/`) | `Apache-2.0` | Open-core academic adoption with explicit patent protection and trademark reservation. |
+| **Harmonized Datasets & Benchmark Indices** (`benchmarks/`) | `CC BY-NC 4.0` | Attribution–NonCommercial; commercial firms require a Commercial Data License. |
+
+External contributions require a Contributor License Agreement (CLA) retaining El99Link Background IP ownership, and all El99Link and Telluris trademarks are reserved. For commercial licensing, contact `asumadusarkodiesamuel@yahoo.com`. See [LICENSE](LICENSE) and [COMMERCIAL_LICENSE.md](COMMERCIAL_LICENSE.md).

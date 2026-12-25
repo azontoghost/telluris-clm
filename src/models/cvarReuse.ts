@@ -1017,3 +1017,79 @@ export function solveCvarReuse(
   }
   return result;
 }
+
+/** Export exact LP matrices (lots, postMeans, blendCaps, tailLossDraws) for external solver cross-validation. */
+export function exportCvarLpInstance(
+  site: BenchmarkSite,
+  jurisdiction: RegulatoryRuleGraph,
+  params: CvarParams
+) {
+  const { lots: canonicalLots, defaultCaps } = buildCanonicalSubLots(
+    site,
+    params.volumeScale,
+    params.allowL3Reuse
+  );
+  const { scaled: activeLots } = applyLorMultiplier(canonicalLots, params.lorMultiplier);
+  const nScenarios = 180;
+  const posteriors = activeLots.map((lot, idx) =>
+    fitTobitLognormalPosterior(
+      lot.id,
+      lot.label,
+      lot.obs,
+      lot.lor,
+      lot.detected,
+      nScenarios,
+      42 + idx * 17
+    )
+  );
+  const threshMult = jurisdiction.soilReuseMultiplier;
+  const reuseCap = (params.reuseBlendCap / 5.0) * defaultCaps[0] * threshMult;
+  const encapCap = (params.encapBlendCap / 15.0) * defaultCaps[1] * threshMult;
+  const destThresholds: [number, number, number] = [reuseCap, encapCap, Number.POSITIVE_INFINITY];
+  const penaltyScale = jurisdiction.statutoryPenaltyK / 285.0;
+  const scaleFactor = 1.0 / Math.max(0.05, site.cvarScaleFactor);
+  const clawbackRates: [number, number, number] = [
+    18.0 * penaltyScale * scaleFactor,
+    6.5 * penaltyScale * scaleFactor,
+    0.0,
+  ];
+  const wassersteinRadius = Math.max(0, params.wassersteinRadius ?? 0);
+  const tailLossDraws = activeLots.map((lot, b) => {
+    const dispersion = Math.max(0.5, posteriors[b].p95 - posteriors[b].posteriorMean);
+    return [0, 1, 2].map((r) => {
+      const tau = destThresholds[r];
+      const base = lot.baseRisk[r];
+      const kappa = clawbackRates[r];
+      const droMargin =
+        wassersteinRadius > 0 && Number.isFinite(tau)
+          ? (wassersteinRadius / Math.max(0.01, 1 - params.alpha)) * kappa * dispersion * 0.35
+          : 0;
+      return Array.from(posteriors[b].concDraws).map((c) => {
+        const exc = Number.isFinite(tau) ? Math.max(0, c - tau) : 0;
+        return base + kappa * exc + droMargin;
+      });
+    });
+  });
+  const res = solveCvarReuse(site, jurisdiction, params);
+  return {
+    alpha: params.alpha,
+    blendCaps: params.enforceBlendingCaps ? [reuseCap, encapCap] : [null, null],
+    postMeans: posteriors.map((p) => p.posteriorMean),
+    lots: activeLots.map((l) => ({
+      id: l.id,
+      volumeM3: l.volumeM3,
+      directCost: l.directCost,
+      eligibility: l.eligibility,
+    })),
+    tailLossDraws,
+    tellurisFrontier: res.frontier.map((n) => ({
+      gamma: n.gamma,
+      directCostAud: n.directCostAud,
+      cvarAud: n.cvarAud,
+      totalObjectiveAud: n.totalObjectiveAud,
+      volReuseM3: n.volReuseM3,
+      volEncapM3: n.volEncapM3,
+      volLandfillM3: n.volLandfillM3,
+    })),
+  };
+}

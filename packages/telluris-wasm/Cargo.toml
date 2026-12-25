@@ -2,7 +2,7 @@
 name = "telluris_wasm"
 version = "2.0.0"
 edition = "2021"
-license = "MIT"
+license = "Apache-2.0"
 authors = ["Samuel Asumadu Sarkodie <asumadusarkodiesamuel@yahoo.com>"]
 description = "High-performance Rust/WebAssembly reactive transport PDE and left-censored Tobit kernel for Telluris CLM."
 

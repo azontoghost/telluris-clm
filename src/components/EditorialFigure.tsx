@@ -258,8 +258,8 @@ export const EditorialFigure: React.FC<EditorialFigureProps> = ({
   };
 
   return (
-    <div className="h-full flex flex-col dark:p-2 dark:bg-[#191919] dark:border dark:border-[#2a2a2a] dark:rounded-lg">
-      <section className="flex-1 flex flex-col justify-between bg-white text-[#0f172a] border border-[#d6d3cb] dark:border-[#d6d3cb]/70 rounded-md overflow-hidden shadow-xs">
+    <div className="dark:p-2 dark:bg-[#191919] dark:border dark:border-[#2a2a2a] dark:rounded-lg">
+      <section className="bg-white text-[#0f172a] border border-[#d6d3cb] dark:border-[#d6d3cb]/70 rounded-md overflow-hidden shadow-xs">
         {/* Editorial Top Header Band */}
         <div className="px-6 pt-5 pb-3.5">
           <div className="flex flex-wrap items-start justify-between gap-4">

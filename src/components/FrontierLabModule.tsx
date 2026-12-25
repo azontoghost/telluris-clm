@@ -151,8 +151,8 @@ export const FrontierLabModule: React.FC<FrontierLabModuleProps> = ({
 
       {/* SUB-VIEW 1: SPLIT-CONFORMAL CERTIFICATION */}
       {activeTab === 'conformal' && (
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-stretch">
-          <div className="xl:col-span-4 h-full flex flex-col justify-between space-y-4">
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+          <div className="xl:col-span-4 space-y-4">
             <div className="rounded-lg border border-[#cfc8bc] dark:border-[#262626] bg-[#f8f5ef] dark:bg-[#141414] p-4 space-y-4">
               <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#524d46] dark:text-[#a8a298]">
                 <Sliders className="w-3.5 h-3.5 text-[#b91c1c]" />
@@ -278,7 +278,7 @@ export const FrontierLabModule: React.FC<FrontierLabModuleProps> = ({
             </div>
           </div>
 
-          <div className="xl:col-span-8 h-full flex flex-col">
+          <div className="xl:col-span-8">
             <EditorialFigure
               kicker={`CONFORMAL COMPLIANCE CERTIFICATION · ${site.code}`}
               title="Finite-Sample Empirical Coverage Under Heavy-Tailed Shocks & Left-Censoring"
@@ -385,8 +385,8 @@ export const FrontierLabModule: React.FC<FrontierLabModuleProps> = ({
       {/* SUB-VIEW 2: GLOBAL MULTI-SITE PORTFOLIO OPTIMIZER */}
       {activeTab === 'portfolio' && (
         <div className="space-y-6">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-            <div className="lg:col-span-4 h-full flex flex-col justify-between rounded-lg border border-[#cfc8bc] dark:border-[#262626] bg-[#f8f5ef] dark:bg-[#141414] p-4 space-y-4">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div className="lg:col-span-4 rounded-lg border border-[#cfc8bc] dark:border-[#262626] bg-[#f8f5ef] dark:bg-[#141414] p-4 space-y-4">
               <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-[#524d46] dark:text-[#a8a298]">
                 <span className="inline-flex items-center gap-2">
                   <Sliders className="w-3.5 h-3.5 text-[#b91c1c]" />
@@ -476,7 +476,7 @@ export const FrontierLabModule: React.FC<FrontierLabModuleProps> = ({
               </div>
             </div>
 
-            <div className="lg:col-span-8 h-full flex flex-col">
+            <div className="lg:col-span-8">
               <EditorialFigure
                 kicker="GLOBAL PORTFOLIO CAPITAL-RISK FRONTIER"
                 title="Residual 95% Tail Liability & Avoided Carbon vs Capital Allocation"
@@ -599,8 +599,8 @@ export const FrontierLabModule: React.FC<FrontierLabModuleProps> = ({
 
       {/* SUB-VIEW 3: INVERSE-DESIGN SOLVER */}
       {activeTab === 'inverse' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-          <div className="lg:col-span-5 h-full flex flex-col justify-between rounded-lg border border-[#cfc8bc] dark:border-[#262626] bg-[#f8f5ef] dark:bg-[#141414] p-5 space-y-4">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div className="lg:col-span-5 rounded-lg border border-[#cfc8bc] dark:border-[#262626] bg-[#f8f5ef] dark:bg-[#141414] p-5 space-y-4">
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#524d46] dark:text-[#a8a298]">
               <Compass className="w-3.5 h-3.5 text-[#b91c1c]" />
               Statutory &amp; Carbon Target Constraints
@@ -671,7 +671,7 @@ export const FrontierLabModule: React.FC<FrontierLabModuleProps> = ({
             />
           </div>
 
-          <div className="lg:col-span-7 h-full flex flex-col justify-between rounded-lg border border-[#cfc8bc] dark:border-[#262626] bg-[#f8f5ef] dark:bg-[#141414] p-5 space-y-4">
+          <div className="lg:col-span-7 rounded-lg border border-[#cfc8bc] dark:border-[#262626] bg-[#f8f5ef] dark:bg-[#141414] p-5 space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-serif font-semibold text-[#18181b] dark:text-[#f3f1ec]">
                 Solved Minimum-Cost Engineering &amp; Policy Vector

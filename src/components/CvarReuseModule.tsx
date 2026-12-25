@@ -451,9 +451,9 @@ export const CvarReuseModule: React.FC<CvarReuseModuleProps> = ({
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-[320px_1fr] gap-6 items-stretch">
+    <div className="grid grid-cols-1 lg:grid-cols-[320px_1fr] gap-6 items-start">
       {/* Left Optimization Parameter Rail */}
-      <aside className="h-full flex flex-col bg-[#f4f1ea] dark:bg-[#171717] border border-[#cfc8bc] dark:border-[#2a2a2a] rounded-md p-5 space-y-6">
+      <aside className="bg-[#f4f1ea] dark:bg-[#171717] border border-[#cfc8bc] dark:border-[#2a2a2a] rounded-md p-5 space-y-6">
         <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#cfc8bc] dark:border-[#2a2a2a]">
           <div>
             <h2 className="text-sm font-semibold text-[#18181b] dark:text-[#f3f1ec]">

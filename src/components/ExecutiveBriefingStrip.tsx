@@ -15,7 +15,7 @@ export const ExecutiveBriefingStrip: React.FC<ExecutiveBriefingStripProps> = ({
   onOpenQuickBias,
   onOpenTour,
 }) => {
-  const [collapsed, setCollapsed] = useState(true);
+  const [collapsed, setCollapsed] = useState(false);
 
   return (
     <section className="no-print mb-5 rounded-lg border border-[#cfc8bc] dark:border-[#262626] bg-[#f4f1ea] dark:bg-[#141414] px-4 py-3">

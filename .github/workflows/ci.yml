@@ -32,8 +32,24 @@ jobs:
       - name: Python parity tests
         run: python -m unittest discover -s packages/telluris-python/tests -v
 
-      - name: Rust PDE & Tobit tests
+      - name: Rust 2D & unstructured 3D FVM tests
         run: cargo test --manifest-path packages/telluris-wasm/Cargo.toml
 
       - name: Production Vite build
         run: npm run build
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E & visual-regression suite
+        run: npm run test:e2e
+
+      - name: Upload Playwright report & visual screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-visual-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14

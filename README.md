@@ -40,7 +40,8 @@ Telluris CLM unifies censoring-aware causal econometrics, advection-dispersion S
 
 Cross-language numerical parity is verified against `benchmarks/parity_vectors.json` across:
 - **TypeScript/Web**: `src/models/`
-- **Rust / WebAssembly**: `packages/telluris-wasm/` (`cargo test --manifest-path packages/telluris-wasm/Cargo.toml`)
+- **Rust / WebAssembly**: `packages/telluris-wasm/` (2D Freundlich PDE, Tobit log-likelihood, and unstructured 3D faulted FVM reactive transport; `cargo test --manifest-path packages/telluris-wasm/Cargo.toml`)
+- **Playwright E2E & Visual Regression**: `e2e/workbench.spec.ts` (`npm run test:e2e`)
 - **Python**: `packages/telluris-python/` (`python -m unittest discover -s packages/telluris-python/tests -v`)
 - **R**: `packages/telluris-r/`
 

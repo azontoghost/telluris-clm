@@ -128,19 +128,38 @@ export const NexusStudioModule: React.FC<NexusStudioModuleProps> = ({
     [site, jurisdiction, ingestion.censoringRate]
   );
 
-  const inverse = useMemo(
-    () =>
-      solveInverseRemediationDesign({
-        site,
-        jurisdiction,
-        targetExceedancePct: regulatorMaxExceedPct,
-        maxLiabilityK: ownerMaxLiabilityK,
-        maxCarbonTonnes: communityMaxCarbonT,
-      }),
-    [site, jurisdiction, regulatorMaxExceedPct, ownerMaxLiabilityK, communityMaxCarbonT]
-  );
+  const needsInverseOrCvar = tab === 'settlement' || tab === 'copilot' || tab === 'plume_3d';
+
+  const inverse = useMemo(() => {
+    if (!needsInverseOrCvar) {
+      return {
+        feasibility: 'FEASIBLE' as const,
+        bindingConstraint: 'None',
+        solvedGamma: 0.6,
+        solvedWassersteinRadius: 0.08,
+        solvedPrbAttenuationPct: 40,
+        solvedAdditionalWells: 0,
+        solvedCutoffYear: 15,
+        achievedExceedancePct: 50,
+        achievedLiabilityK: 100,
+        achievedCarbonTonnes: 15,
+        estimatedTotalCostK: 140,
+        rationale: '',
+      };
+    }
+    return solveInverseRemediationDesign({
+      site,
+      jurisdiction,
+      targetExceedancePct: regulatorMaxExceedPct,
+      maxLiabilityK: ownerMaxLiabilityK,
+      maxCarbonTonnes: communityMaxCarbonT,
+    });
+  }, [needsInverseOrCvar, site, jurisdiction, regulatorMaxExceedPct, ownerMaxLiabilityK, communityMaxCarbonT]);
 
   const cvarSummary = useMemo(() => {
+    if (!needsInverseOrCvar) {
+      return { directCost: 42000, cvar95: 6100, savingsPct: 23.7 };
+    }
     const res = solveCvarReuse(site, jurisdiction, {
       volumeScale: 1.0,
       riskAversionGamma: inverse.solvedGamma,
@@ -157,7 +176,7 @@ export const NexusStudioModule: React.FC<NexusStudioModuleProps> = ({
       cvar95: res.currentNode.cvarAud,
       savingsPct: res.savingsPct,
     };
-  }, [site, jurisdiction, inverse.solvedGamma, inverse.solvedWassersteinRadius]);
+  }, [needsInverseOrCvar, site, jurisdiction, inverse.solvedGamma, inverse.solvedWassersteinRadius]);
 
   // Tab 4: Grounded Regulatory Copilot
   const [question, setQuestion] = useState(

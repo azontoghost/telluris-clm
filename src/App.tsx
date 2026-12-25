@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BENCHMARK_SITES,
   BenchmarkSite,
@@ -31,7 +31,6 @@ const FrontierLabModule = lazy(() =>
 const NexusStudioModule = lazy(() =>
   import('./components/NexusStudioModule').then((m) => ({ default: m.NexusStudioModule }))
 );
-import { ExecutiveBriefingStrip } from './components/ExecutiveBriefingStrip';
 import { ScenarioDiffBar } from './components/ScenarioDiffBar';
 import { GuidedSpotlightTour } from './components/GuidedSpotlightTour';
 import { InverseDesignResult } from './models/novelDecisionEngine';
@@ -78,18 +77,21 @@ import {
   Briefcase,
   Calculator,
   Check,
+  ChevronDown,
   Cloud,
   Command,
+  Compass,
   Database,
   FileCheck2,
   GitBranch,
-  Globe2,
+  GitCompare,
   GraduationCap,
   Link2,
   Lock,
   Moon,
   Sun,
   Unlock,
+  Wrench,
 } from 'lucide-react';
 
 type ThemeMode = 'dark' | 'cream';
@@ -103,6 +105,7 @@ const NAV_ITEMS: { id: ActiveModuleId; label: string }[] = [
   { id: 'twin', label: 'Digital Twin' },
   { id: 'frontier', label: 'Frontier Lab' },
   { id: 'nexus', label: 'Nexus v2' },
+  { id: 'portfolio', label: 'Atlas' },
 ];
 
 const VALID_MODULES: ActiveModuleId[] = [
@@ -189,7 +192,26 @@ export default function App() {
   const [outputModalOpen, setOutputModalOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const [showDiffBar, setShowDiffBar] = useState(false);
+  const toolsRef = useRef<HTMLDivElement | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
+
+  const navigateModule = useCallback((nextMod: ActiveModuleId) => {
+    startTransition(() => {
+      setActiveModule(nextMod);
+    });
+  }, []);
+
+  useEffect(() => {
+    const onDocClick = (e: MouseEvent) => {
+      if (toolsRef.current && !toolsRef.current.contains(e.target as Node)) {
+        setToolsOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDocClick);
+    return () => document.removeEventListener('mousedown', onDocClick);
+  }, []);
   const [authUser, setAuthUser] = useState<User | null>(null);
 
   const [theme, setTheme] = useState<ThemeMode>(() => {
@@ -555,25 +577,25 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#e8e3dc] dark:bg-[#0f0f0f] text-[#18181b] dark:text-[#f3f1ec] transition-colors duration-150">
-      {/* Strict 3-Zone Top Navigation Bar */}
+      {/* Bar 1: Clean Single-Row Top Navigation */}
       <header className="sticky top-0 z-30 bg-[#f4f1ea] dark:bg-[#141414] border-b border-[#cfc8bc] dark:border-[#262626]">
-        <div className="max-w-[1440px] mx-auto px-6 h-14 flex items-center justify-between gap-8">
-          {/* Zone 1: Single-line Brand Wordmark */}
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
+          {/* Brand */}
           <a
             href="#top"
             onClick={(e) => {
               e.preventDefault();
-              setActiveModule('cvar');
+              navigateModule('cvar');
             }}
             className="font-editorial text-lg font-bold tracking-tight text-[#18181b] dark:text-[#f3f1ec] whitespace-nowrap shrink-0"
           >
             Telluris CLM
           </a>
 
-          {/* Zone 2: 5 Clean Single-Line Navigation Links */}
+          {/* Unified 8-View Navigation */}
           <nav
             aria-label="Scientific Models"
-            className="hidden md:flex items-center gap-6 h-full"
+            className="hidden lg:flex items-center gap-1.5 overflow-x-auto"
           >
             {NAV_ITEMS.map((item) => {
               const active = activeModule === item.id;
@@ -581,11 +603,11 @@ export default function App() {
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setActiveModule(item.id)}
-                  className={`h-full inline-flex items-center text-sm font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+                  onClick={() => navigateModule(item.id)}
+                  className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     active
-                      ? 'border-[#b91c1c] dark:border-[#dc2626] text-[#18181b] dark:text-white'
-                      : 'border-transparent text-[#524d46] dark:text-[#9c968d] hover:text-[#18181b] dark:hover:text-[#f3f1ec] hover:border-[#b91c1c]/40'
+                      ? 'bg-[#b91c1c] text-white shadow-xs'
+                      : 'text-[#524d46] dark:text-[#a8a298] hover:text-[#18181b] dark:hover:text-white hover:bg-[#e8e3dc] dark:hover:bg-[#222222]'
                   }`}
                 >
                   {item.label}
@@ -594,28 +616,149 @@ export default function App() {
             })}
           </nav>
 
-          {/* Zone 3: 1 Primary Action Button (High-Fidelity Red Accent) */}
-          <div className="shrink-0">
+          {/* Right Action Cluster: Tools Popover + Theme + CmdK + Export Kit */}
+          <div className="flex items-center gap-2 shrink-0">
+            <div ref={toolsRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setToolsOpen((v) => !v)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap cursor-pointer ${
+                  toolsOpen
+                    ? 'bg-[#18181b] dark:bg-[#f3f1ec] text-white dark:text-[#0f0f0f] border-[#18181b] dark:border-[#f3f1ec]'
+                    : 'bg-[#f8f5ef] dark:bg-[#1a1a1a] text-[#18181b] dark:text-[#f3f1ec] border-[#cfc8bc] dark:border-[#2e2e2e] hover:border-[#b91c1c]'
+                }`}
+              >
+                <Wrench className="w-3.5 h-3.5" />
+                Tools
+                <ChevronDown className="w-3 h-3" />
+              </button>
+
+              {toolsOpen && (
+                <div className="absolute right-0 mt-2 w-72 rounded-lg border border-[#cfc8bc] dark:border-[#2e2e2e] bg-[#f8f5ef] dark:bg-[#18181b] shadow-xl p-2 z-50 space-y-2 text-xs">
+                  <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#645f57] dark:text-[#9c968d]">
+                    Analysis &amp; Data
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => { setStressLabOpen(true); setToolsOpen(false); }}
+                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded hover:bg-[#e8e3dc] dark:hover:bg-[#262626] text-left"
+                  >
+                    <Activity className="w-3.5 h-3.5 text-[#b91c1c] dark:text-[#f87171]" />
+                    <span>Stress Lab (Sobol &amp; Monte Carlo)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setCustomDataOpen(true); setToolsOpen(false); }}
+                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded hover:bg-[#e8e3dc] dark:hover:bg-[#262626] text-left"
+                  >
+                    <Database className="w-3.5 h-3.5 text-[#1d4e89] dark:text-[#60a5fa]" />
+                    <span>Custom Data &amp; Rule Graph Studio</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setQuickCalcOpen(true); setToolsOpen(false); }}
+                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded hover:bg-[#e8e3dc] dark:hover:bg-[#262626] text-left"
+                  >
+                    <Calculator className="w-3.5 h-3.5 text-[#9a7332]" />
+                    <span>30-Sec ½-LOR Bias Calculator</span>
+                  </button>
+
+                  <div className="border-t border-[#e0d9ce] dark:border-[#2a2a2a] pt-1.5 px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#645f57] dark:text-[#9c968d]">
+                    Outputs, Cloud &amp; Tours
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => { setOutputModalOpen(true); setToolsOpen(false); }}
+                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded hover:bg-[#e8e3dc] dark:hover:bg-[#262626] text-left"
+                  >
+                    <FileCheck2 className="w-3.5 h-3.5 text-[#0f766e] dark:text-[#34d399]" />
+                    <span>Audit PDF, Paper Mode &amp; Deck</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setCloudDrawerOpen(true); setToolsOpen(false); }}
+                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded hover:bg-[#e8e3dc] dark:hover:bg-[#262626] text-left"
+                  >
+                    <Cloud className="w-3.5 h-3.5 text-[#0f766e] dark:text-[#34d399]" />
+                    <span>{authUser ? 'Cloud Dossiers' : 'Cloud Save & Sync'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setShowDiffBar((v) => !v); setToolsOpen(false); }}
+                    className="w-full flex items-center justify-between px-2.5 py-2 rounded hover:bg-[#e8e3dc] dark:hover:bg-[#262626] text-left"
+                  >
+                    <span className="inline-flex items-center gap-2.5">
+                      <GitCompare className="w-3.5 h-3.5 text-[#0f766e]" />
+                      Scenario A/B Comparison Bar
+                    </span>
+                    <span className="font-mono text-[10px]">{showDiffBar ? 'ON' : 'OFF'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { handleCopyShareLink(); setToolsOpen(false); }}
+                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded hover:bg-[#e8e3dc] dark:hover:bg-[#262626] text-left"
+                  >
+                    <Link2 className="w-3.5 h-3.5" />
+                    <span>{copiedLink ? 'Link Copied!' : 'Copy Shareable Scenario Link'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setTourOpen(true); setToolsOpen(false); }}
+                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded hover:bg-[#e8e3dc] dark:hover:bg-[#262626] text-left"
+                  >
+                    <Compass className="w-3.5 h-3.5 text-[#0f766e]" />
+                    <span>Quick Interactive Walkthrough</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setWalkthroughOpen(true); setToolsOpen(false); }}
+                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded hover:bg-[#e8e3dc] dark:hover:bg-[#262626] text-left"
+                  >
+                    <BookOpenCheck className="w-3.5 h-3.5 text-[#b91c1c] dark:text-[#f87171]" />
+                    <span>3-Minute Technical Tour</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => handleToggleTheme()}
+              title={`Switch to ${theme === 'dark' ? 'Cream' : 'Dark'} theme`}
+              className="p-2 rounded-md border border-[#cfc8bc] dark:border-[#2e2e2e] bg-[#f8f5ef] dark:bg-[#1a1a1a] hover:border-[#b91c1c] transition-colors cursor-pointer"
+            >
+              {theme === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setCmdOpen(true)}
+              className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-mono font-medium bg-[#f8f5ef] dark:bg-[#1a1a1a] border border-[#cfc8bc] dark:border-[#2e2e2e] rounded-md hover:border-[#b91c1c] transition-colors cursor-pointer"
+              title="Command Palette (Cmd+K / Ctrl+K)"
+            >
+              <Command className="w-3 h-3" />K
+            </button>
+
             <button
               type="button"
               onClick={() => openDrawer('manuscript')}
-              className="px-4 py-2 text-xs font-medium text-white bg-[#b91c1c] hover:bg-[#991b1b] dark:bg-[#dc2626] dark:hover:bg-[#b91c1c] rounded-md transition-colors whitespace-nowrap shrink-0"
+              className="px-3.5 py-1.5 text-xs font-semibold text-white bg-[#b91c1c] hover:bg-[#991b1b] dark:bg-[#dc2626] dark:hover:bg-[#b91c1c] rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               Export Kit
             </button>
           </div>
         </div>
 
-        {/* Mobile Model Switcher */}
-        <div className="md:hidden border-t border-[#cfc8bc] dark:border-[#262626] px-4 py-2 flex items-center gap-2 overflow-x-auto bg-[#f4f1ea] dark:bg-[#141414]">
+        {/* Mobile/Tablet Model Switcher */}
+        <div className="lg:hidden border-t border-[#cfc8bc] dark:border-[#262626] px-4 py-2 flex items-center gap-1.5 overflow-x-auto bg-[#f4f1ea] dark:bg-[#141414]">
           {NAV_ITEMS.map((item) => {
             const active = activeModule === item.id;
             return (
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setActiveModule(item.id)}
-                className={`px-3 py-1.5 text-xs font-medium rounded whitespace-nowrap shrink-0 ${
+                onClick={() => navigateModule(item.id)}
+                className={`px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap shrink-0 ${
                   active
                     ? 'bg-[#b91c1c] text-white'
                     : 'text-[#524d46] dark:text-[#a8a298] hover:bg-[#e8e3dc] dark:hover:bg-[#222222]'
@@ -628,12 +771,12 @@ export default function App() {
         </div>
       </header>
 
-      {/* Workspace Global Context Ribbon (Below Header) */}
+      {/* Bar 2: Slim Context Ribbon (Site · Rule Graph · Preset · Mode/Cascade) */}
       <div className="bg-[#efebe3] dark:bg-[#121212] border-b border-[#cfc8bc] dark:border-[#242424]">
-        <div className="max-w-[1440px] mx-auto px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
             {/* Benchmark Site Selector */}
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
               <label
                 htmlFor="global-site"
                 className="text-xs font-medium text-[#645f57] dark:text-[#9c968d] whitespace-nowrap"
@@ -645,7 +788,7 @@ export default function App() {
                 value={site.id}
                 onChange={(e) => setSiteId(e.target.value as BenchmarkSiteId)}
                 disabled={isReadOnlyView}
-                className="text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#f8f5ef] dark:bg-[#1a1a1a] border border-[#cfc8bc] dark:border-[#2e2e2e] rounded px-2.5 py-1.5 focus:outline-none focus:border-[#b91c1c] disabled:opacity-60"
+                className="text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#f8f5ef] dark:bg-[#1a1a1a] border border-[#cfc8bc] dark:border-[#2e2e2e] rounded px-2.5 py-1 focus:outline-none focus:border-[#b91c1c] disabled:opacity-60"
               >
                 <optgroup label="Global Benchmark Sites (9)">
                   {Object.values(BENCHMARK_SITES).map((s) => (
@@ -667,7 +810,7 @@ export default function App() {
             </div>
 
             {/* Regulatory Rule Graph Selector */}
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
               <label
                 htmlFor="global-jurisdiction"
                 className="text-xs font-medium text-[#645f57] dark:text-[#9c968d] whitespace-nowrap"
@@ -679,7 +822,7 @@ export default function App() {
                 value={jurisdiction.id}
                 onChange={(e) => setJurisdictionId(e.target.value as JurisdictionId)}
                 disabled={isReadOnlyView}
-                className="text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#f8f5ef] dark:bg-[#1a1a1a] border border-[#cfc8bc] dark:border-[#2e2e2e] rounded px-2.5 py-1.5 focus:outline-none focus:border-[#b91c1c] disabled:opacity-60"
+                className="text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#f8f5ef] dark:bg-[#1a1a1a] border border-[#cfc8bc] dark:border-[#2e2e2e] rounded px-2.5 py-1 focus:outline-none focus:border-[#b91c1c] disabled:opacity-60"
               >
                 <optgroup label="Global Rule Graphs (7)">
                   {Object.values(JURISDICTIONS).map((j) => (
@@ -701,7 +844,7 @@ export default function App() {
             </div>
 
             {/* Narrative Stress-Test Preset Selector */}
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
               <label
                 htmlFor="global-preset"
                 className="text-xs font-medium text-[#645f57] dark:text-[#9c968d] whitespace-nowrap"
@@ -712,7 +855,7 @@ export default function App() {
                 id="global-preset"
                 value={presetId}
                 onChange={(e) => applyNarrativePreset(e.target.value as NarrativePresetId)}
-                className="text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#f8f5ef] dark:bg-[#1a1a1a] border border-[#cfc8bc] dark:border-[#2e2e2e] rounded px-2.5 py-1.5 focus:outline-none focus:border-[#b91c1c]"
+                className="text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#f8f5ef] dark:bg-[#1a1a1a] border border-[#cfc8bc] dark:border-[#2e2e2e] rounded px-2.5 py-1 focus:outline-none focus:border-[#b91c1c]"
               >
                 {NARRATIVE_PRESETS.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -723,8 +866,7 @@ export default function App() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 text-xs text-[#645f57] dark:text-[#9c968d]">
-            {/* Research / Executive Persona Mode */}
+          <div className="flex items-center gap-2 text-xs">
             <div
               role="group"
               aria-label="Audience Persona Mode"
@@ -733,12 +875,11 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => handleTogglePersona('research')}
-                className={`inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded-xs transition-colors whitespace-nowrap shrink-0 ${
+                className={`inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded-xs transition-colors cursor-pointer ${
                   personaMode === 'research'
                     ? 'bg-[#262626] text-white'
                     : 'text-[#524d46] dark:text-[#9c968d] hover:text-[#18181b] dark:hover:text-white'
                 }`}
-                title="Full formal equations, diagnostics, and proofs"
               >
                 <GraduationCap className="w-3 h-3" />
                 Research
@@ -746,196 +887,49 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => handleTogglePersona('executive')}
-                className={`inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded-xs transition-colors whitespace-nowrap shrink-0 ${
+                className={`inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded-xs transition-colors cursor-pointer ${
                   personaMode === 'executive'
                     ? 'bg-[#b91c1c] text-white'
                     : 'text-[#524d46] dark:text-[#9c968d] hover:text-[#18181b] dark:hover:text-white'
                 }`}
-                title="Plain-English executive decision summaries"
               >
                 <Briefcase className="w-3 h-3" />
                 Executive
               </button>
             </div>
 
-            {/* Cross-Model Cascade Coupling Toggle */}
             <button
               type="button"
-              onClick={() =>
-                setCascadeState((prev) => ({ ...prev, coupled: !prev.coupled }))
-              }
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium border rounded transition-colors whitespace-nowrap shrink-0 ${
+              onClick={() => setCascadeState((prev) => ({ ...prev, coupled: !prev.coupled }))}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium border rounded transition-colors cursor-pointer ${
                 cascadeState.coupled
                   ? 'bg-[#eef5f3] dark:bg-[#11221e] text-[#0f766e] dark:text-[#34d399] border-[#9fd0c4] dark:border-[#1e3d36]'
                   : 'text-[#645f57] dark:text-[#9c968d] bg-[#f8f5ef] dark:bg-[#1a1a1a] border-[#cfc8bc] dark:border-[#2e2e2e]'
               }`}
               title="Link Models A–C outputs live into Models D & E"
             >
-              <GitBranch className="w-3.5 h-3.5" />
+              <GitBranch className="w-3 h-3" />
               {cascadeState.coupled ? 'Cascade: Linked' : 'Independent'}
-            </button>
-
-            {/* Stress-Test Lab (Sobol Tornado, Monte Carlo, Dual-Jurisdiction, 50-Yr Shocks) */}
-            <button
-              type="button"
-              onClick={() => setStressLabOpen(true)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#f8f5ef] dark:bg-[#1a1a1a] border border-[#cfc8bc] dark:border-[#2e2e2e] rounded hover:border-[#b91c1c] transition-colors whitespace-nowrap shrink-0"
-              title="Sobol Tornado, 400-draw Monte Carlo, Dual-Jurisdiction Comparator & 50-Yr Shocks"
-            >
-              <Activity className="w-3.5 h-3.5 text-[#b91c1c] dark:text-[#f87171]" />
-              Stress Lab
-            </button>
-
-            {/* Custom Data Studio (Site Creator, GW Time-Series CSV, Custom Rule Graphs) */}
-            <button
-              type="button"
-              onClick={() => setCustomDataOpen(true)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#f8f5ef] dark:bg-[#1a1a1a] border border-[#cfc8bc] dark:border-[#2e2e2e] rounded hover:border-[#b91c1c] transition-colors whitespace-nowrap shrink-0"
-              title="Create custom sites, import groundwater time-series CSVs & custom rule graphs"
-            >
-              <Database className="w-3.5 h-3.5 text-[#1d4e89] dark:text-[#60a5fa]" />
-              Custom Data
-            </button>
-
-            {/* Regulatory Audit PDF, Paper Mode & Briefing Deck */}
-            <button
-              type="button"
-              onClick={() => setOutputModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#f8f5ef] dark:bg-[#1a1a1a] border border-[#cfc8bc] dark:border-[#2e2e2e] rounded hover:border-[#b91c1c] transition-colors whitespace-nowrap shrink-0"
-              title="Print Regulatory Audit PDF, Interactive Paper Mode, 6-Slide HTML Deck & Read-Only Link"
-            >
-              <FileCheck2 className="w-3.5 h-3.5 text-[#0f766e] dark:text-[#34d399]" />
-              Audit &amp; Deck
-            </button>
-
-            {/* Cloud Workspaces (Firebase) */}
-            <button
-              type="button"
-              onClick={() => setCloudDrawerOpen(true)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#f8f5ef] dark:bg-[#1a1a1a] border border-[#cfc8bc] dark:border-[#2e2e2e] rounded hover:border-[#b91c1c] transition-colors whitespace-nowrap shrink-0"
-              title="Save and compare cloud dossiers"
-            >
-              <Cloud className="w-3.5 h-3.5 text-[#0f766e] dark:text-[#34d399]" />
-              {authUser ? 'Cloud Dossiers' : 'Cloud Save'}
-            </button>
-
-            {/* Quick ½-LOR Bias Calculator */}
-            <button
-              type="button"
-              onClick={() => setQuickCalcOpen(true)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#f8f5ef] dark:bg-[#1a1a1a] border border-[#cfc8bc] dark:border-[#2e2e2e] rounded hover:border-[#b91c1c] transition-colors whitespace-nowrap shrink-0"
-              title="30-second ½-LOR bias and reuse savings calculator"
-            >
-              <Calculator className="w-3.5 h-3.5 text-[#9a7332]" />
-              ½-LOR Calc
-            </button>
-
-            {/* Equal Earth Atlas & Multi-Site Portfolio */}
-            <button
-              type="button"
-              onClick={() =>
-                setActiveModule((curr) => (curr === 'portfolio' ? 'cvar' : 'portfolio'))
-              }
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium border rounded transition-colors whitespace-nowrap shrink-0 ${
-                activeModule === 'portfolio'
-                  ? 'bg-[#18181b] dark:bg-[#f3f1ec] text-white dark:text-[#0f0f0f] border-[#18181b] dark:border-[#f3f1ec]'
-                  : 'text-[#18181b] dark:text-[#f3f1ec] bg-[#f8f5ef] dark:bg-[#1a1a1a] border-[#cfc8bc] dark:border-[#2e2e2e] hover:border-[#b91c1c]'
-              }`}
-            >
-              <Globe2 className="w-3.5 h-3.5 text-[#b91c1c] dark:text-[#f87171]" />
-              Atlas
-            </button>
-
-            {/* 3-Minute Technical Tour */}
-            <button
-              type="button"
-              onClick={() => setWalkthroughOpen(true)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#f8f5ef] dark:bg-[#1a1a1a] border border-[#cfc8bc] dark:border-[#2e2e2e] rounded hover:border-[#b91c1c] transition-colors whitespace-nowrap shrink-0"
-            >
-              <BookOpenCheck className="w-3.5 h-3.5 text-[#b91c1c] dark:text-[#f87171]" />
-              Tour
-            </button>
-
-            {/* Shareable Scenario Link */}
-            <button
-              type="button"
-              onClick={handleCopyShareLink}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#f8f5ef] dark:bg-[#1a1a1a] border border-[#cfc8bc] dark:border-[#2e2e2e] rounded hover:border-[#b91c1c] transition-colors whitespace-nowrap shrink-0"
-              title="Copy shareable scenario permalink"
-            >
-              {copiedLink ? (
-                <Check className="w-3.5 h-3.5 text-[#0f766e] dark:text-[#34d399]" />
-              ) : (
-                <Link2 className="w-3.5 h-3.5" />
-              )}
-              {copiedLink ? 'Copied' : 'Share'}
-            </button>
-
-            {/* Dual Theme Switcher (Charcoal Dark / Editorial Cream) */}
-            <div
-              role="group"
-              aria-label="Workbench Theme"
-              className="inline-flex items-center p-0.5 bg-[#e2dcd2] dark:bg-[#1a1a1a] border border-[#cfc8bc] dark:border-[#2e2e2e] rounded"
-            >
-              <button
-                type="button"
-                onClick={() => handleToggleTheme('dark')}
-                className={`inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded-xs transition-colors whitespace-nowrap shrink-0 ${
-                  theme === 'dark'
-                    ? 'bg-[#262626] text-white'
-                    : 'text-[#524d46] hover:text-[#18181b]'
-                }`}
-              >
-                <Moon className="w-3 h-3" />
-                Dark
-              </button>
-              <button
-                type="button"
-                onClick={() => handleToggleTheme('cream')}
-                className={`inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded-xs transition-colors whitespace-nowrap shrink-0 ${
-                  theme === 'cream'
-                    ? 'bg-[#f8f5ef] text-[#18181b]'
-                    : 'text-[#9c968d] hover:text-white'
-                }`}
-              >
-                <Sun className="w-3 h-3" />
-                Cream
-              </button>
-            </div>
-
-            {/* Command Palette Trigger */}
-            <button
-              type="button"
-              onClick={() => setCmdOpen(true)}
-              className="inline-flex items-center gap-1 px-2 py-1.5 text-xs font-mono font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#f8f5ef] dark:bg-[#1a1a1a] border border-[#cfc8bc] dark:border-[#2e2e2e] rounded hover:border-[#b91c1c] transition-colors whitespace-nowrap shrink-0"
-              title="Open Command Palette (Cmd+K / Ctrl+K)"
-            >
-              <Command className="w-3 h-3" />
-              K
             </button>
           </div>
         </div>
       </div>
 
       {/* Main Scientific Workbench Stage */}
-      <main id="top" className="flex-1 max-w-[1440px] w-full mx-auto px-6 py-6">
-        <ExecutiveBriefingStrip
-          onSelectPreset={applyNarrativePreset}
-          onOpenModule={setActiveModule}
-          onOpenQuickBias={() => setQuickCalcOpen(true)}
-          onOpenTour={() => setTourOpen(true)}
-        />
-        <ScenarioDiffBar
-          currentSnapshot={{
-            siteCode: site.code,
-            jurisdictionCode: jurisdiction.frameworkCode,
-            directCost: activeSnapshot.metrics.directCost,
-            cvar95: activeSnapshot.metrics.cvar95,
-            savingsPct: activeSnapshot.metrics.savingsPct,
-            postAtt: activeSnapshot.metrics.postAtt,
-            receipt: runReceipt,
-          }}
-        />
+      <main id="top" className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-5">
+        {showDiffBar && (
+          <ScenarioDiffBar
+            currentSnapshot={{
+              siteCode: site.code,
+              jurisdictionCode: jurisdiction.frameworkCode,
+              directCost: activeSnapshot.metrics.directCost,
+              cvar95: activeSnapshot.metrics.cvar95,
+              savingsPct: activeSnapshot.metrics.savingsPct,
+              postAtt: activeSnapshot.metrics.postAtt,
+              receipt: runReceipt,
+            }}
+          />
+        )}
         <Suspense
           fallback={
             <div className="py-12 text-center text-xs font-mono text-[#6b645c] dark:text-[#9c968d]">

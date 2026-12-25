@@ -395,10 +395,15 @@ function applyLorMultiplier(lots: NataSubLot[], lorMult: number): { scaled: Nata
   return { scaled, rate: totalCens / Math.max(1, totalObs) };
 }
 
+let _cvarScratch = new Float64Array(512);
+
 /** Exact empirical CVaR_{alpha} for a vector of scenario losses */
 function exactCvar(losses: Float64Array, alpha: number): number {
   const n = losses.length;
-  const sorted = Float64Array.from(losses).sort();
+  if (_cvarScratch.length < n) _cvarScratch = new Float64Array(n);
+  const sorted = _cvarScratch.subarray(0, n);
+  sorted.set(losses);
+  sorted.sort();
   const k = Math.min(n - 1, Math.floor(alpha * n));
   const tailWeight = 1 - alpha;
   // Exact Rockafellar-Uryasev discrete CVaR
@@ -419,6 +424,8 @@ interface AllocationEval {
   feasible: boolean;
 }
 
+let _scenLossesScratch = new Float64Array(512);
+
 function evaluateAllocation(
   xMatrix: [number, number, number][],
   lots: NataSubLot[],
@@ -430,6 +437,7 @@ function evaluateAllocation(
 ): AllocationEval {
   const B = lots.length;
   const S = tailLossDraws[0][0].length;
+  if (_scenLossesScratch.length < S) _scenLossesScratch = new Float64Array(S);
 
   // Check blending cap feasibility: sum_b (mu_b - tau_r) x_{b,r} <= 0
   for (let r = 0; r < 2; r++) {
@@ -454,20 +462,23 @@ function evaluateAllocation(
 
   let directCostAud = 0;
   const cvarByDest: [number, number, number] = [0, 0, 0];
+  const scenLosses = _scenLossesScratch.subarray(0, S);
 
   for (let r = 0; r < 3; r++) {
-    const scenLosses = new Float64Array(S);
+    scenLosses.fill(0);
+    let hasVol = false;
     for (let b = 0; b < B; b++) {
       const vol = xMatrix[b][r];
       directCostAud += lots[b].directCost[r] * vol;
       if (vol > 1e-9) {
+        hasVol = true;
         const draws = tailLossDraws[b][r];
         for (let s = 0; s < S; s++) {
           scenLosses[s] += draws[s] * vol;
         }
       }
     }
-    cvarByDest[r] = exactCvar(scenLosses, alpha);
+    cvarByDest[r] = hasVol ? exactCvar(scenLosses, alpha) : 0;
   }
 
   const cvarTotalAud = cvarByDest[0] + cvarByDest[1] + cvarByDest[2];
@@ -510,7 +521,7 @@ function solveRockafellarUryasevLP(
   );
 
   // Coarse grid over each sub-lot's feasible destination shares to capture global basin
-  const grid = [0, 0.25, 0.5, 0.75, 1.0];
+  const grid = [0, 0.5, 1.0];
   const candidateRows = (b: number): [number, number, number][] => {
     const v = lots[b].volumeM3;
     const elig = lots[b].eligibility;
@@ -544,7 +555,7 @@ function solveRockafellarUryasevLP(
 
   // Fine continuous coordinate-transfer refinement (down to 0.2 m³ precision)
   let current = best;
-  const steps = [16, 8, 4, 2, 1, 0.4, 0.15];
+  const steps = [24, 12, 6, 2.5, 1, 0.35];
   for (const step of steps) {
     let improved = true;
     let guard = 0;
@@ -728,11 +739,21 @@ function computeSingleRegimeFrontier(
   return nodes;
 }
 
+const _cvarSolveCache = new Map<string, CvarOptimizationResult>();
+
 export function solveCvarReuse(
   site: BenchmarkSite,
   jurisdiction: RegulatoryRuleGraph,
   params: CvarParams
 ): CvarOptimizationResult {
+  const hasCustomLots = Boolean(params.customLots && params.customLots.length === 3);
+  const cacheKey = hasCustomLots
+    ? ''
+    : `${site.id}|${jurisdiction.id}|${params.volumeScale}|${params.riskAversionGamma}|${params.alpha}|${params.lorMultiplier}|${params.reuseBlendCap}|${params.encapBlendCap}|${params.allowL3Reuse}|${params.enforceBlendingCaps}|${params.wassersteinRadius ?? 0}`;
+  if (cacheKey) {
+    const cached = _cvarSolveCache.get(cacheKey);
+    if (cached) return cached;
+  }
   const { lots: canonicalLots, unit, defaultCaps } = buildCanonicalSubLots(
     site,
     params.volumeScale,
@@ -769,7 +790,7 @@ export function solveCvarReuse(
     : [null, null];
 
   const gammaGrid = [0.0, 0.08, 0.16, 0.3, 0.55, 0.9, 1.5, 2.5, 4.2];
-  const nScenarios = 280;
+  const nScenarios = 180;
 
   // 1. Active regime fit & frontier
   const { scaled: activeLots, rate: activeCensRate } = applyLorMultiplier(
@@ -967,7 +988,7 @@ export function solveCvarReuse(
     '\\end{table}',
   ];
 
-  return {
+  const result: CvarOptimizationResult = {
     subLotPosteriors: activePosteriors,
     subLotAllocations,
     currentNode,
@@ -987,4 +1008,12 @@ export function solveCvarReuse(
     activeLots: rawLots,
     wassersteinRadius,
   };
+  if (cacheKey) {
+    if (_cvarSolveCache.size >= 64) {
+      const firstKey = _cvarSolveCache.keys().next().value;
+      if (firstKey !== undefined) _cvarSolveCache.delete(firstKey);
+    }
+    _cvarSolveCache.set(cacheKey, result);
+  }
+  return result;
 }

@@ -141,13 +141,13 @@ export function computeRunReceipt(payload: Record<string, unknown>): string {
 
 /** Generate standard BibTeX citation for Telluris CLM */
 export function buildBibtexCitation(site: BenchmarkSite, jurisdiction: RegulatoryRuleGraph): string {
-  return `@article{sarkodie2026telluris,
-  title   = {Telluris CLM: Causal-Stochastic Decision Science Under Censoring and Institutional Decay for Contaminated Land Stewardship},
+  return `@software{sarkodie2026telluris,
+  title   = {Telluris CLM v4.0.0: Causal-Stochastic Contaminated Land Decision Science Workbench},
   author  = {Sarkodie, Samuel Asumadu},
-  journal = {Environmental Science \\& Technology},
   year    = {2026},
-  note    = {El99Link Research and Technologies LTD, Kumasi, Ghana; ORCID: 0000-0001-5035-5983; Benchmark Suite (${site.code}, ${jurisdiction.frameworkCode})},
-  doi     = {10.5281/zenodo.telluris.clm.2026}
+  version = {4.0.0},
+  url     = {https://github.com/azontoghost/telluris-clm},
+  note    = {El99Link Research and Technologies LTD, Kumasi, Ghana; ORCID: 0000-0001-5035-5983; Benchmark Suite (${site.code}, ${jurisdiction.frameworkCode})}
 }`;
 }
 

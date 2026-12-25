@@ -432,7 +432,7 @@ export const PipelineContractsDrawer: React.FC<PipelineContractsDrawerProps> = (
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold text-[#18181b] dark:text-[#f3f1ec]">
-                    BibTeX Citation (Environmental Science &amp; Technology Monograph Format)
+                    BibTeX Software Citation
                   </span>
                   <button
                     type="button"

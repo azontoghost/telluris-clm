@@ -1,17 +1,19 @@
 import React, { useState } from 'react';
 import { ActiveModuleId, NarrativePresetId } from '../utils/reproducibility';
-import { ArrowRight, ChevronDown, ChevronUp, Sparkles, Zap } from 'lucide-react';
+import { ArrowRight, ChevronDown, ChevronUp, Compass, Sparkles, Zap } from 'lucide-react';
 
 interface ExecutiveBriefingStripProps {
   onSelectPreset: (presetId: NarrativePresetId, module?: ActiveModuleId) => void;
   onOpenModule: (module: ActiveModuleId) => void;
   onOpenQuickBias: () => void;
+  onOpenTour?: () => void;
 }
 
 export const ExecutiveBriefingStrip: React.FC<ExecutiveBriefingStripProps> = ({
   onSelectPreset,
   onOpenModule,
   onOpenQuickBias,
+  onOpenTour,
 }) => {
   const [collapsed, setCollapsed] = useState(false);
 
@@ -26,6 +28,16 @@ export const ExecutiveBriefingStrip: React.FC<ExecutiveBriefingStripProps> = ({
           </span>
         </div>
         <div className="flex items-center gap-2">
+          {onOpenTour && (
+            <button
+              type="button"
+              onClick={onOpenTour}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[#cfc8bc] dark:border-[#2e2e2e] bg-[#f8f5ef] dark:bg-[#1a1a1a] text-[11px] font-semibold text-[#18181b] dark:text-[#f3f1ec] hover:border-[#b91c1c]"
+            >
+              <Compass className="w-3 h-3 text-[#0f766e]" />
+              Quick Tour
+            </button>
+          )}
           <button
             type="button"
             onClick={onOpenQuickBias}

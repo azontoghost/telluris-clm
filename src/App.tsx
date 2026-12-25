@@ -33,6 +33,7 @@ const NexusStudioModule = lazy(() =>
 );
 import { ExecutiveBriefingStrip } from './components/ExecutiveBriefingStrip';
 import { ScenarioDiffBar } from './components/ScenarioDiffBar';
+import { GuidedSpotlightTour } from './components/GuidedSpotlightTour';
 import { InverseDesignResult } from './models/novelDecisionEngine';
 import { DrawerTab, PipelineContractsDrawer } from './components/PipelineContractsDrawer';
 import { RefereeWalkthroughDrawer } from './components/RefereeWalkthroughDrawer';
@@ -187,6 +188,7 @@ export default function App() {
   const [customDataOpen, setCustomDataOpen] = useState(false);
   const [outputModalOpen, setOutputModalOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [authUser, setAuthUser] = useState<User | null>(null);
 
@@ -921,6 +923,7 @@ export default function App() {
           onSelectPreset={applyNarrativePreset}
           onOpenModule={setActiveModule}
           onOpenQuickBias={() => setQuickCalcOpen(true)}
+          onOpenTour={() => setTourOpen(true)}
         />
         <ScenarioDiffBar
           currentSnapshot={{
@@ -1061,6 +1064,12 @@ export default function App() {
         )}
         </Suspense>
       </main>
+
+      <GuidedSpotlightTour
+        open={tourOpen}
+        onClose={() => setTourOpen(false)}
+        onNavigateModule={setActiveModule}
+      />
 
       {/* Quiet Editorial Footer */}
       <footer className="border-t border-[#cfc8bc] dark:border-[#242424] bg-[#f4f1ea] dark:bg-[#141414] mt-8">

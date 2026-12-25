@@ -31,6 +31,10 @@ import {
   computeConformalEvsi,
   runAdaptiveConformalStewardship,
 } from '../models/adaptiveConformalAndCevsi';
+import { runFederatedConformalCalibration } from '../models/federatedAnd3dTransport';
+import { BENCHMARK_SITES, JURISDICTIONS } from '../data/benchmarks';
+import { buildRegulatoryFilingZip } from '../utils/regulatoryDossierExport';
+import { Plume3dExplorer } from './Plume3dExplorer';
 import { SubsurfaceCrossSectionSvg } from './SubsurfaceCrossSectionSvg';
 import { MetricInfoTooltip } from './MetricInfoTooltip';
 import { EditorialFigure, PUB_COLORS } from './EditorialFigure';
@@ -46,6 +50,7 @@ import {
   Download,
   FileCheck2,
   Layers,
+  Lock,
   RefreshCw,
   Scale,
   Send,
@@ -59,7 +64,7 @@ interface NexusStudioModuleProps {
   receipt: string;
 }
 
-type NexusTab = 'ingest' | 'pde_mcmc' | 'settlement' | 'copilot' | 'spatial_mix' | 'leaderboard';
+type NexusTab = 'ingest' | 'pde_mcmc' | 'settlement' | 'copilot' | 'spatial_mix' | 'leaderboard' | 'plume_3d';
 
 export const NexusStudioModule: React.FC<NexusStudioModuleProps> = ({
   site,
@@ -206,6 +211,55 @@ export const NexusStudioModule: React.FC<NexusStudioModuleProps> = ({
   const [copiedShare, setCopiedShare] = useState(false);
   const [copiedBadge, setCopiedBadge] = useState(false);
 
+  // Tab 7: 3D Multi-Layer Plume & Federated Conformal
+  const [verticalExchange, setVerticalExchange] = useState(0.14);
+  const [privacyEpsilonDp, setPrivacyEpsilonDp] = useState(3.0);
+  const [dossierBanner, setDossierBanner] = useState<string | null>(null);
+
+  const federatedResult = useMemo(
+    () =>
+      runFederatedConformalCalibration(Object.values(BENCHMARK_SITES), JURISDICTIONS, {
+        alpha: 0.05,
+        privacyEpsilonDp,
+      }),
+    [privacyEpsilonDp]
+  );
+
+  const handleDownloadDossier = async () => {
+    const res = await buildRegulatoryFilingZip({
+      site,
+      jurisdiction,
+      receipt,
+      conformalTargetCoverage: conformal.targetCoverage,
+      conformalEmpiricalCoverage: conformal.conformalEmpiricalCoverage,
+      conformalStatus: conformal.certificationStatus,
+      solvedGamma: inverse.solvedGamma,
+      solvedCutoffYear: inverse.solvedCutoffYear,
+      estimatedTotalCostK: inverse.estimatedTotalCostK,
+      cvarSummary: {
+        totalVol: 300,
+        directCost: cvarSummary.directCost,
+        cvar95: cvarSummary.cvar95,
+        savingsPct: cvarSummary.savingsPct,
+        shadowReuse: 0,
+        reuseVol: 140,
+        encapVol: 80,
+        landfillVol: 80,
+      },
+      ecoSummary: { postAtt: -0.45, naiveBiasPct: 52.0, coverage: 0.95 },
+      twinSummary: { medianArrivalYr: 18, prob50Yr: 0.42, nextReviewRisk: 38 },
+    });
+    const blob = new Blob([res.bytes.slice().buffer], { type: 'application/zip' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = res.filename;
+    a.click();
+    URL.revokeObjectURL(url);
+    setDossierBanner(`Exported ${res.filename} (SHA-256: ${res.digestHex.slice(0, 16)}…)`);
+    window.setTimeout(() => setDossierBanner(null), 5000);
+  };
+
   const handleLiveFetch = async () => {
     setFetchingLive(true);
     setFetchNote(null);
@@ -309,6 +363,7 @@ export const NexusStudioModule: React.FC<NexusStudioModuleProps> = ({
                 { id: 'ingest', label: 'Live Data & WQP', icon: Database },
                 { id: 'pde_mcmc', label: 'Reactive PDE & MCMC', icon: Atom },
                 { id: 'spatial_mix', label: 'Spatial Conformal & PFAS', icon: Layers },
+                { id: 'plume_3d', label: '3D Plume & Federated', icon: Lock },
                 { id: 'settlement', label: 'Settlement & Audit', icon: Scale },
                 { id: 'copilot', label: 'Grounded Copilot', icon: Bot },
                 { id: 'leaderboard', label: 'Leaderboard & Share', icon: Award },
@@ -927,6 +982,99 @@ export const NexusStudioModule: React.FC<NexusStudioModuleProps> = ({
                 </tr>
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 7: 3D MULTI-LAYER PLUME, FEDERATED CONFORMAL & FILING DOSSIER */}
+      {tab === 'plume_3d' && (
+        <div className="space-y-6">
+          <Plume3dExplorer
+            site={site}
+            jurisdiction={jurisdiction}
+            prbRateYr={prbRateYr}
+            freundlichKf={freundlichKf}
+            verticalExchange={verticalExchange}
+            years={pdeYears}
+          />
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div className="lg:col-span-5 rounded-lg border border-[#cfc8bc] dark:border-[#262626] bg-[#f8f5ef] dark:bg-[#141414] p-4 space-y-4">
+              <div className="text-xs font-semibold uppercase tracking-wider text-[#524d46] dark:text-[#a8a298]">
+                3D Vertical Exchange &amp; Federated Privacy Controls
+              </div>
+              <div>
+                <div className="flex justify-between text-xs mb-1">
+                  <span>Fracture Vertical Exchange α_ex</span>
+                  <span className="font-mono text-[#b91c1c]">{verticalExchange.toFixed(2)} yr⁻¹</span>
+                </div>
+                <input
+                  type="range"
+                  min={0.02}
+                  max={0.35}
+                  step={0.01}
+                  value={verticalExchange}
+                  onChange={(e) => setVerticalExchange(Number(e.target.value))}
+                  className="w-full accent-[#b91c1c]"
+                />
+              </div>
+              <div>
+                <div className="flex justify-between text-xs mb-1">
+                  <span>Federated Differential Privacy ε_DP</span>
+                  <span className="font-mono text-[#b91c1c]">ε = {privacyEpsilonDp.toFixed(1)}</span>
+                </div>
+                <input
+                  type="range"
+                  min={0.5}
+                  max={10.0}
+                  step={0.5}
+                  value={privacyEpsilonDp}
+                  onChange={(e) => setPrivacyEpsilonDp(Number(e.target.value))}
+                  className="w-full accent-[#b91c1c]"
+                />
+              </div>
+            </div>
+
+            <div className="lg:col-span-7 rounded-lg border border-[#cfc8bc] dark:border-[#262626] bg-[#f8f5ef] dark:bg-[#141414] p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-semibold text-[#18181b] dark:text-white">
+                  Privacy-Preserving Federated Conformal Calibration ({federatedResult.participatingSites} Sites)
+                </h2>
+                <button
+                  type="button"
+                  onClick={handleDownloadDossier}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-[#0f766e] hover:bg-[#0d5e58] text-white text-xs font-semibold"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Download Regulatory Dossier (ZIP)
+                </button>
+              </div>
+              <div className="grid grid-cols-3 gap-3 text-xs">
+                <div className="p-2.5 rounded bg-[#f4f1ea] dark:bg-[#1a1a1a]">
+                  <div className="text-[10px] uppercase text-[#6b645c]">Pooled Cal Size</div>
+                  <div className="text-base font-mono font-bold text-[#18181b] dark:text-white">
+                    {federatedResult.pooledCalibrationCount}
+                  </div>
+                </div>
+                <div className="p-2.5 rounded bg-[#f4f1ea] dark:bg-[#1a1a1a]">
+                  <div className="text-[10px] uppercase text-[#6b645c]">Federated Cov</div>
+                  <div className="text-base font-mono font-bold text-[#0f766e] dark:text-[#34d399]">
+                    {(federatedResult.federatedPooledCov * 100).toFixed(1)}%
+                  </div>
+                </div>
+                <div className="p-2.5 rounded bg-[#f4f1ea] dark:bg-[#1a1a1a]">
+                  <div className="text-[10px] uppercase text-[#6b645c]">Single-Site Cov</div>
+                  <div className="text-base font-mono font-bold text-[#1d4e89] dark:text-[#60a5fa]">
+                    {(federatedResult.localSingleSiteCov * 100).toFixed(1)}%
+                  </div>
+                </div>
+              </div>
+              {dossierBanner && (
+                <div className="text-xs px-3 py-2 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 font-mono">
+                  {dossierBanner}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}

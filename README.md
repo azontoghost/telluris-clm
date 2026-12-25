@@ -1,4 +1,4 @@
-# Telluris CLM v3.0
+# Telluris CLM v4.0
 
 **Causal-Stochastic Contaminated Land Decision Science Workbench & Polyglot Scientific Suite**
 
@@ -24,6 +24,7 @@ Telluris CLM unifies censoring-aware causal econometrics, advection-dispersion S
    - *Grounded Scientific Copilot*: Strictly grounded Q&A and statutory variance memorandum synthesizer (`regulatoryCopilot.ts`).
    - *Spatial Split-Conformal Kriging & Multi-PFAS Co-Transport*: Kernel-localized spatial conformal exceedance maps, 2.5D hydrogeologic cross-sections, and competitive PFBS/PFOS breakthrough modeling (`spatialConformalAndMixture.ts`).
    - *Open Benchmark Leaderboard & Scenario A/B Diff*: Side-by-side baseline vs. intervention delta tracking (`ScenarioDiffBar.tsx`) and shareable challenge links.
+   - *3D Multi-Layer Subsurface Plume & Federated Conformal*: Orbitable 3-layer (vadose → perched/PRB → deep) plume explorer (`Plume3dExplorer.tsx`), privacy-preserving federated calibration (`federatedAnd3dTransport.ts`), embeddable `public/embed-bias-audit.html` widget, and one-click Regulatory Filing Dossier ZIP export.
 
 ## Performance, Web Workers & Headless Batch CLI
 

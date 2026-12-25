@@ -38,6 +38,12 @@ import {
   computeConformalEvsi,
   runAdaptiveConformalStewardship,
 } from '../src/models/adaptiveConformalAndCevsi';
+import {
+  run3dMultiLayerTransport,
+  runFederatedConformalCalibration,
+} from '../src/models/federatedAnd3dTransport';
+import { WorkspaceTimeline } from '../src/utils/workspaceHistoryStore';
+import { buildRegulatoryFilingZip } from '../src/utils/regulatoryDossierExport';
 
 const site = BENCHMARK_SITES.site_afff_pfas;
 const jur = JURISDICTIONS.tasmania;
@@ -438,4 +444,75 @@ test('20. C-EVSI: conformal width shrinks monotonically with extra wells and ret
     );
   }
   assert.ok(cevsi.optimalAdditionalWells >= 0);
+});
+
+test('21. 3D Multi-Layer Transport: 3 non-negative layers, PRB attenuation, and vertical leakage', () => {
+  const noPrb = run3dMultiLayerTransport({
+    velocityMYr: 18,
+    freundlichKf: 0.4,
+    prbRateYr: 0.0,
+    verticalExchangeRate: 0.14,
+    years: 5,
+  });
+  const withPrb = run3dMultiLayerTransport({
+    velocityMYr: 18,
+    freundlichKf: 0.4,
+    prbRateYr: 2.0,
+    verticalExchangeRate: 0.14,
+    years: 5,
+  });
+  assert.equal(withPrb.layers.length, 3);
+  assert.ok(withPrb.prbCapturedMass > 0);
+  assert.ok(withPrb.interLayerMassFlux > 0);
+  assert.ok(withPrb.layerTotalMass[1] < noPrb.layerTotalMass[1]);
+});
+
+test('22. Federated Conformal Calibration: pools 9 sites with differential privacy noise', () => {
+  const fed = runFederatedConformalCalibration(Object.values(BENCHMARK_SITES), JURISDICTIONS, {
+    alpha: 0.05,
+    privacyEpsilonDp: 3.0,
+  });
+  assert.equal(fed.participatingSites, 9);
+  assert.ok(fed.pooledCalibrationCount > 200);
+  assert.ok(fed.federatedPooledCov >= 0.88);
+});
+
+test('23. WorkspaceTimeline: push, undo, and redo preserve state history', () => {
+  const tl = new WorkspaceTimeline({ site: 'BM-01', gamma: 0.6 });
+  tl.push({ site: 'BM-04', gamma: 1.2 });
+  tl.push({ site: 'BM-05', gamma: 1.8 });
+  assert.equal(tl.canUndo(), true);
+  assert.equal(tl.undo().site, 'BM-04');
+  assert.equal(tl.undo().site, 'BM-01');
+  assert.equal(tl.canRedo(), true);
+  assert.equal(tl.redo().site, 'BM-04');
+});
+
+test('24. Regulatory Filing Dossier ZIP: emits valid verified archive with SHA-256 certificate', async () => {
+  const res = await buildRegulatoryFilingZip({
+    site,
+    jurisdiction: jur,
+    receipt: 'sha256:test1234',
+    conformalTargetCoverage: 0.95,
+    conformalEmpiricalCoverage: 0.96,
+    conformalStatus: 'CERTIFIED_COMPLIANT',
+    solvedGamma: 0.6,
+    solvedCutoffYear: 15,
+    estimatedTotalCostK: 140,
+    cvarSummary: {
+      totalVol: 300,
+      directCost: 42000,
+      cvar95: 6100,
+      savingsPct: 23.7,
+      shadowReuse: 0,
+      reuseVol: 140,
+      encapVol: 80,
+      landfillVol: 80,
+    },
+    ecoSummary: { postAtt: -0.45, naiveBiasPct: 52.4, coverage: 0.95 },
+    twinSummary: { medianArrivalYr: 18, prob50Yr: 0.42, nextReviewRisk: 38 },
+  });
+  assert.equal(res.verified, true);
+  assert.ok(res.bytes.length > 500);
+  assert.equal(res.digestHex.length, 64);
 });

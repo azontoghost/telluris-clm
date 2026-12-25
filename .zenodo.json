@@ -1,0 +1,22 @@
+{
+  "title": "Telluris CLM: Causal-Stochastic Contaminated Land Decision Science Workbench",
+  "description": "Open-source polyglot workbench for left-censored split-conformal compliance certification, adaptive non-stationary stewardship, spatial conformal kriging, Wasserstein DRO-CVaR beneficial reuse, 3D reactive transport, and inverse remediation design.",
+  "license": "MIT",
+  "upload_type": "software",
+  "creators": [
+    {
+      "name": "Sarkodie, Samuel Asumadu",
+      "affiliation": "El99Link Research and Technologies LTD, Kumasi, Ghana",
+      "orcid": "0000-0001-5035-5983"
+    }
+  ],
+  "keywords": [
+    "contaminated land",
+    "conformal prediction",
+    "left-censoring",
+    "PFAS",
+    "CVaR",
+    "inverse design",
+    "reactive transport"
+  ]
+}

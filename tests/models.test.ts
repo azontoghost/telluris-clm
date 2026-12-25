@@ -34,6 +34,10 @@ import {
 } from '../src/models/spatialConformalAndMixture';
 import { computeScenarioDiff } from '../src/utils/scenarioStore';
 import { execFileSync } from 'node:child_process';
+import {
+  computeConformalEvsi,
+  runAdaptiveConformalStewardship,
+} from '../src/models/adaptiveConformalAndCevsi';
 
 const site = BENCHMARK_SITES.site_afff_pfas;
 const jur = JURISDICTIONS.tasmania;
@@ -407,4 +411,31 @@ test('18. Headless Batch CLI: emits verified JSON report with SHA-256 audit cert
   assert.equal(parsed.tellurisVersion, '3.0.0');
   assert.equal(parsed.auditCertificateVerified, true);
   assert.ok(typeof parsed.auditDigestSha256 === 'string' && parsed.auditDigestSha256.length === 64);
+});
+
+test('19. ACI-CLM: Adaptive Conformal Inference tracks target coverage under non-stationary drift', () => {
+  const aci = runAdaptiveConformalStewardship(site, jur, {
+    alpha: 0.1,
+    climateDriftRate: 0.035,
+    decayHazard: 0.025,
+    horizonYears: 50,
+  });
+  assert.equal(aci.series.length, 50);
+  assert.ok(
+    aci.aciLongRunCoverage >= aci.staticLongRunCoverage,
+    'ACI-CLM must match or exceed static conformal coverage under drift'
+  );
+  assert.ok(aci.aciCoverageError < 0.12, 'ACI long-run coverage error should remain bounded');
+});
+
+test('20. C-EVSI: conformal width shrinks monotonically with extra wells and returns optimal stopping count', () => {
+  const cevsi = computeConformalEvsi(site, jur, { censoringFraction: 0.45 });
+  assert.ok(cevsi.curve.length >= 5);
+  for (let i = 1; i < cevsi.curve.length; i++) {
+    assert.ok(
+      cevsi.curve[i].conformalWidth < cevsi.curve[i - 1].conformalWidth,
+      'Conformal interval width must strictly decrease with more monitoring wells'
+    );
+  }
+  assert.ok(cevsi.optimalAdditionalWells >= 0);
 });

@@ -27,6 +27,10 @@ import {
   computeSpatialConformalMap,
   runMultiPfasCoTransport,
 } from '../models/spatialConformalAndMixture';
+import {
+  computeConformalEvsi,
+  runAdaptiveConformalStewardship,
+} from '../models/adaptiveConformalAndCevsi';
 import { SubsurfaceCrossSectionSvg } from './SubsurfaceCrossSectionSvg';
 import { MetricInfoTooltip } from './MetricInfoTooltip';
 import { EditorialFigure, PUB_COLORS } from './EditorialFigure';
@@ -181,6 +185,21 @@ export const NexusStudioModule: React.FC<NexusStudioModuleProps> = ({
         prbEfficiency: Math.min(0.85, prbRateYr / 4),
       }),
     [site.groundTruth.seepageVelocityMYr, pfosKf, pfbsKf, prbRateYr]
+  );
+
+  const aciResult = useMemo(
+    () =>
+      runAdaptiveConformalStewardship(site, jurisdiction, {
+        alpha: 0.1,
+        climateDriftRate: 0.035,
+        decayHazard: 0.025,
+      }),
+    [site, jurisdiction]
+  );
+
+  const cevsiResult = useMemo(
+    () => computeConformalEvsi(site, jurisdiction, { censoringFraction: ingestion.censoringRate }),
+    [site, jurisdiction, ingestion.censoringRate]
   );
 
   // Tab 6: Viral Share & Badge Copy
@@ -752,12 +771,25 @@ export const NexusStudioModule: React.FC<NexusStudioModuleProps> = ({
                 </div>
               </div>
 
-              <div className="p-2.5 rounded bg-[#f4f1ea] dark:bg-[#1a1a1a] text-xs">
-                <span className="font-semibold">Chromatographic Lead:</span> Short-chain PFBS arrives{' '}
-                <span className="font-mono font-bold text-[#b91c1c]">
-                  {coTransport.chromatographicLeadYr} yr
-                </span>{' '}
-                ahead of PFOS (Peak HI = {coTransport.peakHazardIndex.toFixed(1)}).
+              <div className="p-2.5 rounded bg-[#f4f1ea] dark:bg-[#1a1a1a] text-xs space-y-1">
+                <div>
+                  <span className="font-semibold">Chromatographic Lead:</span> Short-chain PFBS arrives{' '}
+                  <span className="font-mono font-bold text-[#b91c1c]">
+                    {coTransport.chromatographicLeadYr} yr
+                  </span>{' '}
+                  ahead of PFOS (Peak HI = {coTransport.peakHazardIndex.toFixed(1)}).
+                </div>
+                <div className="pt-1 border-t border-[#dcd4c6] dark:border-[#2a2a2a]">
+                  <span className="font-semibold">50-Yr ACI-CLM:</span>{' '}
+                  <span className="font-mono text-[#0f766e] dark:text-[#34d399]">
+                    {(aciResult.aciLongRunCoverage * 100).toFixed(0)}%
+                  </span>{' '}
+                  vs Static{' '}
+                  <span className="font-mono text-[#b91c1c]">
+                    {(aciResult.staticLongRunCoverage * 100).toFixed(0)}%
+                  </span>{' '}
+                  · <span className="font-semibold">C-EVSI:</span> +{cevsiResult.optimalAdditionalWells} wells
+                </div>
               </div>
             </div>
 

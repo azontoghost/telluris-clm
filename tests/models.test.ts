@@ -28,6 +28,12 @@ import {
   verifyAuditCertificate,
 } from '../src/utils/auditCertificate';
 import { queryGroundedCopilot } from '../src/utils/regulatoryCopilot';
+import {
+  computeSpatialConformalMap,
+  runMultiPfasCoTransport,
+} from '../src/models/spatialConformalAndMixture';
+import { computeScenarioDiff } from '../src/utils/scenarioStore';
+import { execFileSync } from 'node:child_process';
 
 const site = BENCHMARK_SITES.site_afff_pfas;
 const jur = JURISDICTIONS.tasmania;
@@ -334,4 +340,71 @@ test('14. Grounded Copilot: local synthesizer returns grounded response with sit
   assert.equal(reply.mode, 'local-synthesizer');
   assert.ok(reply.answer.includes(site.code));
   assert.ok(reply.groundedMetrics.length >= 3);
+});
+
+test('15. Spatial Conformal Kriging: valid grid dimensions, non-negative bounds, and under-coverage gap', () => {
+  const res = computeSpatialConformalMap(site, jur, {
+    alpha: 0.05,
+    kernelBandwidthM: 75,
+    censoringFraction: 0.5,
+  });
+  assert.equal(res.cols, 36);
+  assert.equal(res.rows, 24);
+  assert.equal(res.conformalGrid.length, 36 * 24);
+  assert.ok(res.conformalGrid.every((v) => v >= 0));
+  assert.ok(res.conformalExceedAreaM2 >= res.parametricExceedAreaM2);
+});
+
+test('16. Multi-PFAS Co-Transport: short-chain PFBS arrives ahead of long-chain PFOS', () => {
+  const res = runMultiPfasCoTransport({
+    velocityMYr: 22,
+    kfPfos: 0.65,
+    kfPfbs: 0.12,
+    prbEfficiency: 0.35,
+  });
+  assert.equal(res.series.length, 30);
+  assert.ok(res.chromatographicLeadYr > 0, 'PFBS must lead PFOS chromatographically');
+  assert.ok(res.peakHazardIndex > 0);
+});
+
+test('17. Scenario A/B Diff: computes exact deltas between pinned snapshots', () => {
+  const diff = computeScenarioDiff(
+    {
+      label: 'Baseline A',
+      siteCode: 'BM-01',
+      jurisdictionCode: 'EMPCA',
+      directCost: 50000,
+      cvar95: 120000,
+      savingsPct: 30,
+      postAtt: -0.4,
+      receipt: 'sha256:a',
+      pinnedAtIso: '2026-12-25T00:00:00Z',
+    },
+    {
+      label: 'Intervention B',
+      siteCode: 'BM-01',
+      jurisdictionCode: 'EMPCA',
+      directCost: 42000,
+      cvar95: 85000,
+      savingsPct: 41,
+      postAtt: -0.55,
+      receipt: 'sha256:b',
+      pinnedAtIso: '2026-12-25T00:01:00Z',
+    }
+  );
+  assert.equal(diff.deltaCost, -8000);
+  assert.equal(diff.deltaCvar95, -35000);
+  assert.equal(diff.deltaSavingsPct, 11);
+});
+
+test('18. Headless Batch CLI: emits verified JSON report with SHA-256 audit certificate', () => {
+  const out = execFileSync(
+    process.platform === 'win32' ? 'npx.cmd' : 'npx',
+    ['tsx', 'cli/telluris-cli.ts', '--site', 'site_afff_pfas', '--jurisdiction', 'tasmania'],
+    { encoding: 'utf-8', shell: process.platform === 'win32' }
+  );
+  const parsed = JSON.parse(out);
+  assert.equal(parsed.tellurisVersion, '3.0.0');
+  assert.equal(parsed.auditCertificateVerified, true);
+  assert.ok(typeof parsed.auditDigestSha256 === 'string' && parsed.auditDigestSha256.length === 64);
 });

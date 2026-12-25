@@ -1,4 +1,4 @@
-# Telluris CLM v2.0
+# Telluris CLM v3.0
 
 **Causal-Stochastic Contaminated Land Decision Science Workbench & Polyglot Scientific Suite**
 
@@ -22,6 +22,16 @@ Telluris CLM unifies censoring-aware causal econometrics, advection-dispersion S
    - *2D Reactive Transport PDE & Tobit MCMC*: Nonlinear Freundlich sorption retardation $R(C)$ with PRB reaction kinetics and Metropolis-Hastings Tobit posterior sampling.
    - *Three-Party Settlement War-Room & Verifiable Audit Proofs*: Exports tamper-evident W3C JSON-LD SHA-256 audit certificates (`auditCertificate.ts`).
    - *Grounded Scientific Copilot*: Strictly grounded Q&A and statutory variance memorandum synthesizer (`regulatoryCopilot.ts`).
+   - *Spatial Split-Conformal Kriging & Multi-PFAS Co-Transport*: Kernel-localized spatial conformal exceedance maps, 2.5D hydrogeologic cross-sections, and competitive PFBS/PFOS breakthrough modeling (`spatialConformalAndMixture.ts`).
+   - *Open Benchmark Leaderboard & Scenario A/B Diff*: Side-by-side baseline vs. intervention delta tracking (`ScenarioDiffBar.tsx`) and shareable challenge links.
+
+## Performance, Web Workers & Headless Batch CLI
+
+- **Lazy Code-Splitting & Web Workers**: Heavy modules load on demand via `React.lazy`, while portfolio and inverse-design solvers execute off the main thread in `src/workers/solverWorker.ts`.
+- **Headless Batch CLI**:
+  ```bash
+  npm run cli -- --site site_afff_pfas --jurisdiction tasmania --out report.json
+  ```
 
 ---
 

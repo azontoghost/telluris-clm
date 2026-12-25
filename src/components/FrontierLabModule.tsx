@@ -8,10 +8,9 @@ import {
 import { RegulatoryRuleGraph } from '../data/benchmarks';
 import {
   computeConformalComplianceBounds,
-  solveGlobalPortfolioAllocation,
-  solveInverseRemediationDesign,
   InverseDesignResult,
 } from '../models/novelDecisionEngine';
+import { useInverseSolver, usePortfolioSolver } from '../hooks/useSolverWorker';
 import { EditorialFigure, PUB_COLORS } from './EditorialFigure';
 import { MathEquation } from './MathEquation';
 import { ActiveModuleId } from '../utils/reproducibility';
@@ -75,28 +74,18 @@ export const FrontierLabModule: React.FC<FrontierLabModuleProps> = ({
     [site, jurisdiction, targetCoveragePct, censoringPct, heavyTailDf]
   );
 
-  const portfolio = useMemo(
-    () =>
-      solveGlobalPortfolioAllocation({
-        sites: Object.values(BENCHMARK_SITES),
-        jurisdictions: JURISDICTIONS,
-        globalBudgetM,
-        carbonPricePerTonne: carbonPrice,
-        equityWeight,
-      }),
-    [globalBudgetM, carbonPrice, equityWeight]
+  const { result: portfolio, computing: portfolioComputing } = usePortfolioSolver(
+    globalBudgetM,
+    carbonPrice,
+    equityWeight
   );
 
-  const inverse = useMemo(
-    () =>
-      solveInverseRemediationDesign({
-        site,
-        jurisdiction,
-        targetExceedancePct,
-        maxLiabilityK,
-        maxCarbonTonnes,
-      }),
-    [site, jurisdiction, targetExceedancePct, maxLiabilityK, maxCarbonTonnes]
+  const { result: inverse, computing: inverseComputing } = useInverseSolver(
+    site,
+    jurisdiction,
+    targetExceedancePct,
+    maxLiabilityK,
+    maxCarbonTonnes
   );
 
   const handleApplyDesign = () => {
@@ -398,9 +387,14 @@ export const FrontierLabModule: React.FC<FrontierLabModuleProps> = ({
         <div className="space-y-6">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <div className="lg:col-span-4 rounded-lg border border-[#cfc8bc] dark:border-[#262626] bg-[#f8f5ef] dark:bg-[#141414] p-4 space-y-4">
-              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#524d46] dark:text-[#a8a298]">
-                <Sliders className="w-3.5 h-3.5 text-[#b91c1c]" />
-                Global Capital &amp; Carbon Controls
+              <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-[#524d46] dark:text-[#a8a298]">
+                <span className="inline-flex items-center gap-2">
+                  <Sliders className="w-3.5 h-3.5 text-[#b91c1c]" />
+                  Global Capital &amp; Carbon Controls
+                </span>
+                {portfolioComputing && (
+                  <span className="font-mono text-[10px] text-[#0f766e]">Worker solving…</span>
+                )}
               </div>
 
               <div>
@@ -681,6 +675,9 @@ export const FrontierLabModule: React.FC<FrontierLabModuleProps> = ({
             <div className="flex items-center justify-between">
               <h2 className="text-base font-serif font-semibold text-[#18181b] dark:text-[#f3f1ec]">
                 Solved Minimum-Cost Engineering &amp; Policy Vector
+                {inverseComputing && (
+                  <span className="ml-2 text-[11px] font-mono text-[#0f766e]">(Worker solving…)</span>
+                )}
               </h2>
               <span
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-mono font-semibold ${

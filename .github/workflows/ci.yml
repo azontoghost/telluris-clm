@@ -1,0 +1,39 @@
+name: Telluris CLM CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript check
+        run: npm run lint
+
+      - name: TypeScript scientific verification suite
+        run: npm test
+
+      - name: Python parity tests
+        run: python -m unittest discover -s packages/telluris-python/tests -v
+
+      - name: Rust PDE & Tobit tests
+        run: cargo test --manifest-path packages/telluris-wasm/Cargo.toml
+
+      - name: Production Vite build
+        run: npm run build

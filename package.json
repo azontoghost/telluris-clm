@@ -1,7 +1,7 @@
 {
   "name": "telluris-clm",
   "private": true,
-  "version": "1.0.0",
+  "version": "3.0.0",
   "license": "MIT",
   "description": "Causal-stochastic contaminated land decision science workbench with censoring-aware econometrics, advection-dispersion SPDE kriging, DRO-CVaR beneficial reuse, dynamic causal CSMs, digital twins, and conformalized inverse-design portfolio optimization.",
   "author": "Samuel Asumadu Sarkodie <asumadusarkodiesamuel@yahoo.com> (https://orcid.org/0000-0001-5035-5983)",
@@ -12,7 +12,8 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx --test tests/*.test.ts"
+    "test": "tsx --test tests/*.test.ts",
+    "cli": "tsx cli/telluris-cli.ts"
   },
   "dependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",

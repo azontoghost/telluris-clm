@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BENCHMARK_SITES,
   BenchmarkSite,
@@ -7,14 +7,32 @@ import {
   JurisdictionId,
   RegulatoryRuleGraph,
 } from './data/benchmarks';
-import { EconometricsModule } from './components/EconometricsModule';
-import { SpatialSpdeModule } from './components/SpatialSpdeModule';
-import { CvarReuseModule } from './components/CvarReuseModule';
-import { CausalCsmModule } from './components/CausalCsmModule';
-import { DigitalTwinModule } from './components/DigitalTwinModule';
-import { EqualEarthAtlas } from './components/EqualEarthAtlas';
-import { FrontierLabModule } from './components/FrontierLabModule';
-import { NexusStudioModule } from './components/NexusStudioModule';
+const EconometricsModule = lazy(() =>
+  import('./components/EconometricsModule').then((m) => ({ default: m.EconometricsModule }))
+);
+const SpatialSpdeModule = lazy(() =>
+  import('./components/SpatialSpdeModule').then((m) => ({ default: m.SpatialSpdeModule }))
+);
+const CvarReuseModule = lazy(() =>
+  import('./components/CvarReuseModule').then((m) => ({ default: m.CvarReuseModule }))
+);
+const CausalCsmModule = lazy(() =>
+  import('./components/CausalCsmModule').then((m) => ({ default: m.CausalCsmModule }))
+);
+const DigitalTwinModule = lazy(() =>
+  import('./components/DigitalTwinModule').then((m) => ({ default: m.DigitalTwinModule }))
+);
+const EqualEarthAtlas = lazy(() =>
+  import('./components/EqualEarthAtlas').then((m) => ({ default: m.EqualEarthAtlas }))
+);
+const FrontierLabModule = lazy(() =>
+  import('./components/FrontierLabModule').then((m) => ({ default: m.FrontierLabModule }))
+);
+const NexusStudioModule = lazy(() =>
+  import('./components/NexusStudioModule').then((m) => ({ default: m.NexusStudioModule }))
+);
+import { ExecutiveBriefingStrip } from './components/ExecutiveBriefingStrip';
+import { ScenarioDiffBar } from './components/ScenarioDiffBar';
 import { InverseDesignResult } from './models/novelDecisionEngine';
 import { DrawerTab, PipelineContractsDrawer } from './components/PipelineContractsDrawer';
 import { RefereeWalkthroughDrawer } from './components/RefereeWalkthroughDrawer';
@@ -899,6 +917,29 @@ export default function App() {
 
       {/* Main Scientific Workbench Stage */}
       <main id="top" className="flex-1 max-w-[1440px] w-full mx-auto px-6 py-6">
+        <ExecutiveBriefingStrip
+          onSelectPreset={applyNarrativePreset}
+          onOpenModule={setActiveModule}
+          onOpenQuickBias={() => setQuickCalcOpen(true)}
+        />
+        <ScenarioDiffBar
+          currentSnapshot={{
+            siteCode: site.code,
+            jurisdictionCode: jurisdiction.frameworkCode,
+            directCost: activeSnapshot.metrics.directCost,
+            cvar95: activeSnapshot.metrics.cvar95,
+            savingsPct: activeSnapshot.metrics.savingsPct,
+            postAtt: activeSnapshot.metrics.postAtt,
+            receipt: runReceipt,
+          }}
+        />
+        <Suspense
+          fallback={
+            <div className="py-12 text-center text-xs font-mono text-[#6b645c] dark:text-[#9c968d]">
+              Loading Telluris module…
+            </div>
+          }
+        >
         {/* Read-Only Stakeholder Viewer Banner */}
         {isReadOnlyView && (
           <div className="mb-5 px-4 py-3 rounded border border-[#b7dad2] dark:border-[#1e3d36] bg-[#eef5f3] dark:bg-[#10201c] flex flex-wrap items-center justify-between gap-3 text-xs">
@@ -1018,6 +1059,7 @@ export default function App() {
             receipt={runReceipt}
           />
         )}
+        </Suspense>
       </main>
 
       {/* Quiet Editorial Footer */}

@@ -393,8 +393,8 @@ export const NexusStudioModule: React.FC<NexusStudioModuleProps> = ({
 
       {/* TAB 1: LIVE DATA & WQP INGESTION */}
       {tab === 'ingest' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-5 rounded-lg border border-[#cfc8bc] dark:border-[#262626] bg-[#f8f5ef] dark:bg-[#141414] p-5 space-y-4">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+          <div className="lg:col-span-5 h-full flex flex-col justify-between rounded-lg border border-[#cfc8bc] dark:border-[#262626] bg-[#f8f5ef] dark:bg-[#141414] p-5 space-y-4">
             <h2 className="text-sm font-semibold uppercase tracking-wider text-[#524d46] dark:text-[#a8a298]">
               Environmental Data Connectors
             </h2>
@@ -451,7 +451,7 @@ export const NexusStudioModule: React.FC<NexusStudioModuleProps> = ({
             </div>
           </div>
 
-          <div className="lg:col-span-7 rounded-lg border border-[#cfc8bc] dark:border-[#262626] bg-[#f8f5ef] dark:bg-[#141414] overflow-x-auto">
+          <div className="lg:col-span-7 h-full flex flex-col rounded-lg border border-[#cfc8bc] dark:border-[#262626] bg-[#f8f5ef] dark:bg-[#141414] overflow-x-auto">
             <table className="w-full text-xs text-left">
               <thead className="bg-[#f4f1ea] dark:bg-[#1a1a1a] text-[#524d46] dark:text-[#a8a298] border-b border-[#cfc8bc] dark:border-[#262626]">
                 <tr>
@@ -492,8 +492,8 @@ export const NexusStudioModule: React.FC<NexusStudioModuleProps> = ({
 
       {/* TAB 2: 2D REACTIVE TRANSPORT PDE & TOBIT MCMC */}
       {tab === 'pde_mcmc' && (
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
-          <div className="xl:col-span-4 rounded-lg border border-[#cfc8bc] dark:border-[#262626] bg-[#f8f5ef] dark:bg-[#141414] p-4 space-y-4">
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-stretch">
+          <div className="xl:col-span-4 h-full flex flex-col justify-between rounded-lg border border-[#cfc8bc] dark:border-[#262626] bg-[#f8f5ef] dark:bg-[#141414] p-4 space-y-4">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-[#524d46] dark:text-[#a8a298]">
               Nonlinear Freundlich &amp; PRB Controls
             </h2>
@@ -579,7 +579,7 @@ export const NexusStudioModule: React.FC<NexusStudioModuleProps> = ({
             </div>
           </div>
 
-          <div className="xl:col-span-8">
+          <div className="xl:col-span-8 h-full flex flex-col">
             <EditorialFigure
               kicker={`2D REACTIVE TRANSPORT PDE · ${site.code}`}
               title="Freundlich-Retarded Plume & PRB Degradation Field"
@@ -637,8 +637,8 @@ export const NexusStudioModule: React.FC<NexusStudioModuleProps> = ({
 
       {/* TAB 3: SETTLEMENT WAR-ROOM & VERIFIABLE AUDIT CERTIFICATE */}
       {tab === 'settlement' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-5 rounded-lg border border-[#cfc8bc] dark:border-[#262626] bg-[#f8f5ef] dark:bg-[#141414] p-5 space-y-4">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+          <div className="lg:col-span-5 h-full flex flex-col justify-between rounded-lg border border-[#cfc8bc] dark:border-[#262626] bg-[#f8f5ef] dark:bg-[#141414] p-5 space-y-4">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-[#524d46] dark:text-[#a8a298]">
               Three-Party Settlement Constraints
             </h2>
@@ -689,7 +689,7 @@ export const NexusStudioModule: React.FC<NexusStudioModuleProps> = ({
             </div>
           </div>
 
-          <div className="lg:col-span-7 rounded-lg border border-[#cfc8bc] dark:border-[#262626] bg-[#f8f5ef] dark:bg-[#141414] p-5 space-y-4">
+          <div className="lg:col-span-7 h-full flex flex-col justify-between rounded-lg border border-[#cfc8bc] dark:border-[#262626] bg-[#f8f5ef] dark:bg-[#141414] p-5 space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-serif font-semibold text-[#18181b] dark:text-[#f3f1ec]">
                 Pareto-Certified Compromise &amp; SHA-256 Audit Proof
@@ -750,8 +750,8 @@ export const NexusStudioModule: React.FC<NexusStudioModuleProps> = ({
             receipt={receipt}
           />
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-4 rounded-lg border border-[#cfc8bc] dark:border-[#262626] bg-[#f8f5ef] dark:bg-[#141414] p-4 space-y-4">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+            <div className="lg:col-span-4 h-full flex flex-col justify-between rounded-lg border border-[#cfc8bc] dark:border-[#262626] bg-[#f8f5ef] dark:bg-[#141414] p-4 space-y-4">
               <div className="text-xs font-semibold uppercase tracking-wider text-[#524d46] dark:text-[#a8a298]">
                 Spatial Conformal &amp; Mixture Controls
               </div>
@@ -848,7 +848,7 @@ export const NexusStudioModule: React.FC<NexusStudioModuleProps> = ({
               </div>
             </div>
 
-            <div className="lg:col-span-8">
+            <div className="lg:col-span-8 h-full flex flex-col">
               <EditorialFigure
                 kicker={`COMPETITIVE CO-TRANSPORT · ${site.code}`}
                 title="Short-Chain (PFBS) vs Long-Chain (PFOS) Receptor Breakthrough"
@@ -998,8 +998,8 @@ export const NexusStudioModule: React.FC<NexusStudioModuleProps> = ({
             years={pdeYears}
           />
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-5 rounded-lg border border-[#cfc8bc] dark:border-[#262626] bg-[#f8f5ef] dark:bg-[#141414] p-4 space-y-4">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+            <div className="lg:col-span-5 h-full flex flex-col justify-between rounded-lg border border-[#cfc8bc] dark:border-[#262626] bg-[#f8f5ef] dark:bg-[#141414] p-4 space-y-4">
               <div className="text-xs font-semibold uppercase tracking-wider text-[#524d46] dark:text-[#a8a298]">
                 3D Vertical Exchange &amp; Federated Privacy Controls
               </div>
@@ -1035,7 +1035,7 @@ export const NexusStudioModule: React.FC<NexusStudioModuleProps> = ({
               </div>
             </div>
 
-            <div className="lg:col-span-7 rounded-lg border border-[#cfc8bc] dark:border-[#262626] bg-[#f8f5ef] dark:bg-[#141414] p-4 space-y-3">
+            <div className="lg:col-span-7 h-full flex flex-col justify-between rounded-lg border border-[#cfc8bc] dark:border-[#262626] bg-[#f8f5ef] dark:bg-[#141414] p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-semibold text-[#18181b] dark:text-white">
                   Privacy-Preserving Federated Conformal Calibration ({federatedResult.participatingSites} Sites)

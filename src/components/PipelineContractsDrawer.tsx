@@ -263,7 +263,7 @@ export const PipelineContractsDrawer: React.FC<PipelineContractsDrawerProps> = (
         <div className="px-6 py-3 bg-[#ece7de] dark:bg-[#111111] border-b border-[#cfc8bc] dark:border-[#2a2a2a] flex items-center gap-1 overflow-x-auto shrink-0">
           {(
             [
-              ['manuscript', 'Manuscript Kit & Overleaf'],
+              ['manuscript', 'Export Kit & Templates'],
               ['verification', `Verification Suite (${passedInvariants}/${kitArtifacts.verification.length})`],
               ['contracts', 'Parquet Contracts (8)'],
               ['makefile', 'Makefile DAG'],

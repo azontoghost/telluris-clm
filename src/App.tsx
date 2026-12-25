@@ -601,7 +601,7 @@ export default function App() {
               onClick={() => openDrawer('manuscript')}
               className="px-4 py-2 text-xs font-medium text-white bg-[#b91c1c] hover:bg-[#991b1b] dark:bg-[#dc2626] dark:hover:bg-[#b91c1c] rounded-md transition-colors whitespace-nowrap shrink-0"
             >
-              Manuscript Kit
+              Export Kit
             </button>
           </div>
         </div>
@@ -846,7 +846,7 @@ export default function App() {
               Atlas
             </button>
 
-            {/* 3-Minute Guided Referee Walkthrough */}
+            {/* 3-Minute Technical Tour */}
             <button
               type="button"
               onClick={() => setWalkthroughOpen(true)}

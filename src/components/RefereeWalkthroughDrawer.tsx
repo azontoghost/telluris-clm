@@ -71,7 +71,7 @@ const TOUR_STEPS: TourStep[] = [
     claim:
       'Coupling +35% climate recharge with institutional control decay exposes post-cutoff plume rebound before the statutory 5-year review horizon.',
     falsifiableCheck:
-      'Pin the baseline concentration curve, inspect T_arrive, then open the Manuscript Kit to export the SHA-256 stamped Decision Memorandum and BibTeX citation.',
+      'Pin the baseline concentration curve, inspect T_arrive, then open the Export Kit to download the SHA-256 stamped Decision Memorandum and BibTeX citation.',
     actionLabel: 'Load Wet Climate +35% & Open Digital Twin',
   },
 ];
@@ -102,7 +102,7 @@ export const RefereeWalkthroughDrawer: React.FC<RefereeWalkthroughDrawerProps> =
             <BookOpenCheck className="w-4 h-4 text-[#b91c1c] dark:text-[#f87171]" />
             <div>
               <h2 className="font-editorial text-lg font-bold leading-tight">
-                3-Minute Referee Walkthrough
+                3-Minute Technical Tour
               </h2>
               <p className="text-[11px] font-mono text-[#645f57] dark:text-[#9c968d]">
                 Falsifiability Protocol · Active Run {receipt}
@@ -152,7 +152,7 @@ export const RefereeWalkthroughDrawer: React.FC<RefereeWalkthroughDrawerProps> =
                     {step.claim}
                   </p>
                   <div className="text-[11px] bg-[#efebe3] dark:bg-[#141414] border border-[#d6d0c4] dark:border-[#262626] rounded px-3 py-2 text-[#475569] dark:text-[#c7c2b9]">
-                    <strong className="text-[#18181b] dark:text-[#f3f1ec]">Referee Check:</strong>{' '}
+                    <strong className="text-[#18181b] dark:text-[#f3f1ec]">Verification Check:</strong>{' '}
                     {step.falsifiableCheck}
                   </div>
                   <button
@@ -190,7 +190,7 @@ export const RefereeWalkthroughDrawer: React.FC<RefereeWalkthroughDrawerProps> =
             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-[#f8f5ef] dark:bg-[#1f1f1f] text-[#18181b] dark:text-[#f3f1ec] border border-[#cfc8bc] dark:border-[#333333] rounded hover:border-[#b91c1c] transition-colors"
           >
             <FileText className="w-3.5 h-3.5 text-[#b91c1c] dark:text-[#f87171]" />
-            Open Manuscript Kit &amp; Memo
+            Open Export Kit &amp; Memo
           </button>
         </div>
       </div>

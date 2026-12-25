@@ -1,0 +1,238 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global Default-Deny Catch-All
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global Hardened Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Validation Blueprint: UserWorkspaceProfile (synchronized with firebase-blueprint.json)
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'displayName',
+          'preferredPersona',
+          'preferredTheme',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'displayName',
+          'preferredPersona',
+          'preferredTheme',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.ownerId == request.auth.uid
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 80
+        && data.preferredPersona is string
+        && data.preferredPersona.size() <= 20
+        && data.preferredPersona in ['research', 'executive']
+        && data.preferredTheme is string
+        && data.preferredTheme.size() <= 20
+        && data.preferredTheme in ['dark', 'cream']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: SavedScenario (synchronized with firebase-blueprint.json)
+    function isValidSavedScenario(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'title',
+          'notes',
+          'siteId',
+          'jurisdictionId',
+          'moduleId',
+          'presetId',
+          'receipt',
+          'status',
+          'directCost',
+          'cvar95',
+          'savingsPct',
+          'postAtt',
+          'medianArrivalYr',
+          'evsiNetValue',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'title',
+          'notes',
+          'siteId',
+          'jurisdictionId',
+          'moduleId',
+          'presetId',
+          'receipt',
+          'status',
+          'directCost',
+          'cvar95',
+          'savingsPct',
+          'postAtt',
+          'medianArrivalYr',
+          'evsiNetValue',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.ownerId == request.auth.uid
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 120
+        && data.notes is string
+        && data.notes.size() <= 600
+        && data.siteId is string
+        && data.siteId.size() <= 40
+        && data.siteId in [
+          'site_afff_pfas',
+          'site_smelter_pb',
+          'site_tank_btex',
+          'site_cape_fear_pfas',
+          'site_antwerp_pfas',
+          'site_thames_pah',
+          'site_tokyo_tce',
+          'site_witwatersrand_amd',
+          'site_cubatao_pah'
+        ]
+        && data.jurisdictionId is string
+        && data.jurisdictionId.size() <= 40
+        && data.jurisdictionId in [
+          'tasmania',
+          'nsw_epa',
+          'us_epa',
+          'eu_wfd',
+          'uk_ea',
+          'jp_scc',
+          'za_nemwa'
+        ]
+        && data.moduleId is string
+        && data.moduleId.size() <= 40
+        && data.moduleId in ['econometrics', 'spde', 'cvar', 'csm', 'twin', 'portfolio']
+        && data.presetId is string
+        && data.presetId.size() >= 1
+        && data.presetId.size() <= 40
+        && data.presetId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.receipt is string
+        && data.receipt.size() >= 10
+        && data.receipt.size() <= 64
+        && data.receipt.matches('^sha256:[a-f0-9]+$')
+        && data.status is string
+        && data.status.size() <= 20
+        && data.status in ['active', 'archived']
+        && data.directCost is number
+        && data.cvar95 is number
+        && data.savingsPct is number
+        && data.postAtt is number
+        && data.medianArrivalYr is number
+        && data.evsiNetValue is number
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Collection: /users/{userId} (Owner-Only Workspace Preferences)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName',
+          'preferredPersona',
+          'preferredTheme',
+          'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // Collection: /saved_scenarios/{scenarioId} (User-Owned Saved Scenario Dossiers)
+    match /saved_scenarios/{scenarioId} {
+      allow get: if isSignedIn()
+        && isValidId(scenarioId)
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if isSignedIn()
+        && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(scenarioId)
+        && isValidSavedScenario(incoming())
+        && incoming().status == 'active'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(scenarioId)
+        && isValidSavedScenario(incoming())
+        && existing().ownerId == request.auth.uid
+        && existing().status != 'archived'
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().receipt == existing().receipt
+        && incoming().siteId == existing().siteId
+        && incoming().jurisdictionId == existing().jurisdictionId
+        && incoming().moduleId == existing().moduleId
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Annotate active dossier title/notes
+          (
+            incoming().status == 'active'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'notes', 'updatedAt'])
+          )
+          ||
+          // Action 2: Seal & archive dossier (terminal state)
+          (
+            incoming().status == 'archived'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(scenarioId)
+        && existing().ownerId == request.auth.uid;
+    }
+  }
+}

@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "telluris"
+version = "2.0.0"
+description = "Causal-stochastic contaminated land decision science: split-conformal censoring bounds, Tobit inference, and 2D reactive transport PDEs."
+readme = "../../README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [
+  { name = "Samuel Asumadu Sarkodie", email = "asumadusarkodiesamuel@yahoo.com" }
+]
+
+[project.urls]
+Homepage = "https://orcid.org/0000-0001-5035-5983"

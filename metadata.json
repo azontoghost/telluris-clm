@@ -1,0 +1,6 @@
+{
+  "name": "Telluris CLM",
+  "description": "Causal-stochastic contaminated land decision science workbench featuring censoring-aware compliance econometrics, advection-dispersion SPDE kriging, CVaR beneficial reuse optimization, dynamic causal CSMs, and surrogate-coupled stewardship digital twins.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,679 @@
+import React, { useMemo, useState } from 'react';
+import { BenchmarkSite, RegulatoryRuleGraph } from '../data/benchmarks';
+import {
+  EnvironmentalIngestionResult,
+  fetchLiveEpaWqpSamples,
+  parseEnvironmentalCsv,
+  SAMPLE_EPA_WQP_CSV,
+  SAMPLE_EU_NORMAN_CSV,
+} from '../utils/environmentalDataConnectors';
+import {
+  runMcmcTobitPosterior,
+  runReactiveTransportPde,
+} from '../models/reactiveTransportEngine';
+import {
+  computeConformalComplianceBounds,
+  solveInverseRemediationDesign,
+} from '../models/novelDecisionEngine';
+import { solveCvarReuse } from '../models/cvarReuse';
+import {
+  buildSignedAuditCertificate,
+  sha256Hex,
+  VerifiableAuditCertificate,
+  verifyAuditCertificate,
+} from '../utils/auditCertificate';
+import { CopilotResponse, queryGroundedCopilot } from '../utils/regulatoryCopilot';
+import { EditorialFigure, PUB_COLORS } from './EditorialFigure';
+import { MathEquation } from './MathEquation';
+import {
+  Atom,
+  Bot,
+  CheckCircle2,
+  Database,
+  Download,
+  FileCheck2,
+  RefreshCw,
+  Scale,
+  Send,
+  ShieldCheck,
+  Upload,
+} from 'lucide-react';
+
+interface NexusStudioModuleProps {
+  site: BenchmarkSite;
+  jurisdiction: RegulatoryRuleGraph;
+  receipt: string;
+}
+
+type NexusTab = 'ingest' | 'pde_mcmc' | 'settlement' | 'copilot';
+
+export const NexusStudioModule: React.FC<NexusStudioModuleProps> = ({
+  site,
+  jurisdiction,
+  receipt,
+}) => {
+  const [tab, setTab] = useState<NexusTab>('ingest');
+
+  // Tab 1: Live Data Ingestion
+  const [ingestion, setIngestion] = useState<EnvironmentalIngestionResult>(() =>
+    parseEnvironmentalCsv(SAMPLE_EPA_WQP_CSV, 'EPA WQP PFAS Benchmark')
+  );
+  const [fetchingLive, setFetchingLive] = useState(false);
+  const [fetchNote, setFetchNote] = useState<string | null>(null);
+
+  // Tab 2: 2D Reactive Transport PDE & Tobit MCMC
+  const [freundlichKf, setFreundlichKf] = useState(0.45);
+  const [freundlichN, setFreundlichN] = useState(0.85);
+  const [prbRateYr, setPrbRateYr] = useState(1.6);
+  const [pdeYears, setPdeYears] = useState(5.0);
+
+  const pdeResult = useMemo(
+    () =>
+      runReactiveTransportPde({
+        velocityMYr: site.groundTruth.seepageVelocityMYr,
+        dispersionLong: 12.0,
+        dispersionTrans: 3.0,
+        freundlichKf,
+        freundlichN,
+        prbRateYr,
+        years: pdeYears,
+      }),
+    [site.groundTruth.seepageVelocityMYr, freundlichKf, freundlichN, prbRateYr, pdeYears]
+  );
+
+  const mcmcResult = useMemo(() => {
+    const logObs = ingestion.records.map((r) => Math.log(Math.max(0.005, r.value)));
+    const cens = ingestion.records.map((r) => r.censored);
+    return runMcmcTobitPosterior(logObs, cens, 1400);
+  }, [ingestion]);
+
+  // Tab 3: Multi-Stakeholder Settlement War-Room & Verifiable Audit Certificate
+  const [regulatorMaxExceedPct, setRegulatorMaxExceedPct] = useState(99.8);
+  const [ownerMaxLiabilityK, setOwnerMaxLiabilityK] = useState(150);
+  const [communityMaxCarbonT, setCommunityMaxCarbonT] = useState(20);
+  const [certResult, setCertResult] = useState<{
+    cert: VerifiableAuditCertificate;
+    verified: boolean;
+    reason: string;
+  } | null>(null);
+
+  const conformal = useMemo(
+    () =>
+      computeConformalComplianceBounds({
+        site,
+        jurisdiction,
+        alpha: 0.05,
+        censoringFraction: ingestion.censoringRate,
+        heavyTailDf: 4.0,
+      }),
+    [site, jurisdiction, ingestion.censoringRate]
+  );
+
+  const inverse = useMemo(
+    () =>
+      solveInverseRemediationDesign({
+        site,
+        jurisdiction,
+        targetExceedancePct: regulatorMaxExceedPct,
+        maxLiabilityK: ownerMaxLiabilityK,
+        maxCarbonTonnes: communityMaxCarbonT,
+      }),
+    [site, jurisdiction, regulatorMaxExceedPct, ownerMaxLiabilityK, communityMaxCarbonT]
+  );
+
+  const cvarSummary = useMemo(() => {
+    const res = solveCvarReuse(site, jurisdiction, {
+      volumeScale: 1.0,
+      riskAversionGamma: inverse.solvedGamma,
+      alpha: 0.95,
+      lorMultiplier: 1.0,
+      reuseBlendCap: 5.0,
+      encapBlendCap: 15.0,
+      allowL3Reuse: false,
+      enforceBlendingCaps: true,
+      wassersteinRadius: inverse.solvedWassersteinRadius,
+    });
+    return {
+      directCost: res.currentNode.directCostAud,
+      cvar95: res.currentNode.cvarAud,
+      savingsPct: res.savingsPct,
+    };
+  }, [site, jurisdiction, inverse.solvedGamma, inverse.solvedWassersteinRadius]);
+
+  // Tab 4: Grounded Regulatory Copilot
+  const [question, setQuestion] = useState(
+    'Draft a statutory variance memorandum for this site and explain the conformal coverage gap.'
+  );
+  const [copilotLoading, setCopilotLoading] = useState(false);
+  const [copilotReply, setCopilotReply] = useState<CopilotResponse | null>(null);
+
+  const handleLiveFetch = async () => {
+    setFetchingLive(true);
+    setFetchNote(null);
+    const res = await fetchLiveEpaWqpSamples({ stateCode: 'US:37' });
+    setIngestion(res.data);
+    setFetchNote(
+      res.liveNetwork
+        ? 'Live data fetched from US EPA Water Quality Portal.'
+        : 'Loaded canonical EPA WQP PFAS fixture (live endpoint offline/CORS-restricted).'
+    );
+    setFetchingLive(false);
+  };
+
+  const handleCsvUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const text = String(reader.result ?? '');
+        setIngestion(parseEnvironmentalCsv(text, file.name));
+        setFetchNote(`Parsed ${file.name} successfully.`);
+      } catch (err) {
+        setFetchNote(err instanceof Error ? err.message : 'Failed to parse CSV.');
+      }
+    };
+    reader.readAsText(file);
+  };
+
+  const handleIssueCertificate = async () => {
+    const inputDataHash = await sha256Hex(
+      JSON.stringify(ingestion.records.map((r) => `${r.stationId}:${r.value}:${r.censored}`))
+    );
+    const cert = await buildSignedAuditCertificate({
+      siteCode: site.code,
+      siteName: site.name,
+      analyte: site.analyte,
+      jurisdictionId: jurisdiction.id,
+      frameworkCode: jurisdiction.frameworkCode,
+      runReceipt: receipt,
+      inputDataHash,
+      conformalTargetCoverage: conformal.targetCoverage,
+      conformalEmpiricalCoverage: conformal.conformalEmpiricalCoverage,
+      conformalStatus: conformal.certificationStatus,
+      solvedGamma: inverse.solvedGamma,
+      solvedCutoffYear: inverse.solvedCutoffYear,
+      estimatedTotalCostK: inverse.estimatedTotalCostK,
+      issuedAtIso: new Date().toISOString(),
+    });
+    const check = await verifyAuditCertificate(cert);
+    setCertResult({ cert, verified: check.valid, reason: check.reason });
+  };
+
+  const handleDownloadCert = () => {
+    if (!certResult) return;
+    const blob = new Blob([JSON.stringify(certResult.cert, null, 2)], {
+      type: 'application/ld+json',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `telluris_audit_cert_${site.code.toLowerCase()}.jsonld`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleAskCopilot = async () => {
+    if (!question.trim()) return;
+    setCopilotLoading(true);
+    const reply = await queryGroundedCopilot(question, {
+      site,
+      jurisdiction,
+      receipt,
+      conformal,
+      inverse,
+      cvarDirectCost: cvarSummary.directCost,
+      cvar95: cvarSummary.cvar95,
+      savingsPct: cvarSummary.savingsPct,
+    });
+    setCopilotReply(reply);
+    setCopilotLoading(false);
+  };
+
+  return (
+    <div className="space-y-6">
+      <section className="rounded-lg border border-[#cfc8bc] dark:border-[#262626] bg-[#f8f5ef] dark:bg-[#141414] p-5">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div>
+            <div className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#9a7332] dark:text-[#e5cca3]">
+              <Atom className="w-3.5 h-3.5" />
+              Telluris Nexus v2.0 · {site.code} ({jurisdiction.shortName})
+            </div>
+            <h1 className="text-xl sm:text-2xl font-serif font-semibold text-[#18181b] dark:text-[#f3f1ec] mt-1">
+              Live Data Connectors, Reactive Transport PDE, Audit Proofs &amp; Settlement War-Room
+            </h1>
+          </div>
+
+          <div className="inline-flex flex-wrap rounded-md border border-[#cfc8bc] dark:border-[#2e2e2e] bg-[#f4f1ea] dark:bg-[#1a1a1a] p-1 gap-1 self-start">
+            {(
+              [
+                { id: 'ingest', label: 'Live Data & WQP', icon: Database },
+                { id: 'pde_mcmc', label: 'Reactive PDE & MCMC', icon: Atom },
+                { id: 'settlement', label: 'Settlement & Audit', icon: Scale },
+                { id: 'copilot', label: 'Grounded Copilot', icon: Bot },
+              ] as const
+            ).map((t) => {
+              const Icon = t.icon;
+              const active = tab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setTab(t.id)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded transition-colors ${
+                    active
+                      ? 'bg-[#b91c1c] text-white shadow-sm'
+                      : 'text-[#524d46] dark:text-[#a8a298] hover:text-[#18181b] dark:hover:text-white'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  {t.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* TAB 1: LIVE DATA & WQP INGESTION */}
+      {tab === 'ingest' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div className="lg:col-span-5 rounded-lg border border-[#cfc8bc] dark:border-[#262626] bg-[#f8f5ef] dark:bg-[#141414] p-5 space-y-4">
+            <h2 className="text-sm font-semibold uppercase tracking-wider text-[#524d46] dark:text-[#a8a298]">
+              Environmental Data Connectors
+            </h2>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={handleLiveFetch}
+                disabled={fetchingLive}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded bg-[#b91c1c] hover:bg-[#991b1b] text-white text-xs font-semibold disabled:opacity-60"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${fetchingLive ? 'animate-spin' : ''}`} />
+                Fetch US EPA WQP (PFOS)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIngestion(parseEnvironmentalCsv(SAMPLE_EU_NORMAN_CSV, 'EU NORMAN EMPODAT'));
+                  setFetchNote('Loaded EU NORMAN EMPODAT benchmark dataset.');
+                }}
+                className="px-3 py-2 rounded border border-[#cfc8bc] dark:border-[#2e2e2e] bg-[#f4f1ea] dark:bg-[#1a1a1a] text-xs font-medium text-[#18181b] dark:text-[#f3f1ec]"
+              >
+                Load EU NORMAN Sample
+              </button>
+              <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded border border-[#cfc8bc] dark:border-[#2e2e2e] bg-[#f4f1ea] dark:bg-[#1a1a1a] text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] cursor-pointer">
+                <Upload className="w-3.5 h-3.5" />
+                Upload Lab CSV
+                <input type="file" accept=".csv" onChange={handleCsvUpload} className="hidden" />
+              </label>
+            </div>
+            {fetchNote && (
+              <div className="text-xs px-3 py-2 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+                {fetchNote}
+              </div>
+            )}
+            <div className="grid grid-cols-3 gap-3 pt-2">
+              <div className="p-3 rounded bg-[#f4f1ea] dark:bg-[#1a1a1a]">
+                <div className="text-[10px] uppercase text-[#6b645c]">Format</div>
+                <div className="text-sm font-mono font-bold text-[#18181b] dark:text-white">
+                  {ingestion.format}
+                </div>
+              </div>
+              <div className="p-3 rounded bg-[#f4f1ea] dark:bg-[#1a1a1a]">
+                <div className="text-[10px] uppercase text-[#6b645c]">Samples</div>
+                <div className="text-sm font-mono font-bold text-[#18181b] dark:text-white">
+                  {ingestion.totalSamples}
+                </div>
+              </div>
+              <div className="p-3 rounded bg-[#f4f1ea] dark:bg-[#1a1a1a]">
+                <div className="text-[10px] uppercase text-[#6b645c]">Censored</div>
+                <div className="text-sm font-mono font-bold text-[#b91c1c] dark:text-[#f87171]">
+                  {(ingestion.censoringRate * 100).toFixed(1)}%
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="lg:col-span-7 rounded-lg border border-[#cfc8bc] dark:border-[#262626] bg-[#f8f5ef] dark:bg-[#141414] overflow-x-auto">
+            <table className="w-full text-xs text-left">
+              <thead className="bg-[#f4f1ea] dark:bg-[#1a1a1a] text-[#524d46] dark:text-[#a8a298] border-b border-[#cfc8bc] dark:border-[#262626]">
+                <tr>
+                  <th className="px-4 py-2.5">Station</th>
+                  <th className="px-4 py-2.5">Analyte</th>
+                  <th className="px-4 py-2.5 text-right">Value</th>
+                  <th className="px-4 py-2.5 text-right">LOR</th>
+                  <th className="px-4 py-2.5">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#e6dfd3] dark:divide-[#262626]">
+                {ingestion.records.slice(0, 12).map((r) => (
+                  <tr key={r.id}>
+                    <td className="px-4 py-2 font-mono">{r.stationId}</td>
+                    <td className="px-4 py-2">{r.analyte}</td>
+                    <td className="px-4 py-2 text-right font-mono">
+                      {r.value.toFixed(3)} {r.unit}
+                    </td>
+                    <td className="px-4 py-2 text-right font-mono">{r.lor.toFixed(3)}</td>
+                    <td className="px-4 py-2">
+                      <span
+                        className={`px-2 py-0.5 rounded text-[10px] font-mono ${
+                          r.censored
+                            ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                            : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                        }`}
+                      >
+                        {r.censored ? '< LOR' : 'Detected'}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: 2D REACTIVE TRANSPORT PDE & TOBIT MCMC */}
+      {tab === 'pde_mcmc' && (
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+          <div className="xl:col-span-4 rounded-lg border border-[#cfc8bc] dark:border-[#262626] bg-[#f8f5ef] dark:bg-[#141414] p-4 space-y-4">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-[#524d46] dark:text-[#a8a298]">
+              Nonlinear Freundlich &amp; PRB Controls
+            </h2>
+            <div>
+              <div className="flex justify-between text-xs mb-1">
+                <span>Freundlich Sorption K_f</span>
+                <span className="font-mono text-[#b91c1c]">{freundlichKf.toFixed(2)}</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={1.5}
+                step={0.05}
+                value={freundlichKf}
+                onChange={(e) => setFreundlichKf(Number(e.target.value))}
+                className="w-full accent-[#b91c1c]"
+              />
+            </div>
+            <div>
+              <div className="flex justify-between text-xs mb-1">
+                <span>Freundlich Exponent n</span>
+                <span className="font-mono text-[#b91c1c]">{freundlichN.toFixed(2)}</span>
+              </div>
+              <input
+                type="range"
+                min={0.55}
+                max={1.15}
+                step={0.05}
+                value={freundlichN}
+                onChange={(e) => setFreundlichN(Number(e.target.value))}
+                className="w-full accent-[#b91c1c]"
+              />
+            </div>
+            <div>
+              <div className="flex justify-between text-xs mb-1">
+                <span>PRB Reaction Rate k_PRB (yr⁻¹)</span>
+                <span className="font-mono text-[#b91c1c]">{prbRateYr.toFixed(1)}</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={4.0}
+                step={0.2}
+                value={prbRateYr}
+                onChange={(e) => setPrbRateYr(Number(e.target.value))}
+                className="w-full accent-[#b91c1c]"
+              />
+            </div>
+            <div>
+              <div className="flex justify-between text-xs mb-1">
+                <span>Simulation Horizon (Years)</span>
+                <span className="font-mono text-[#b91c1c]">{pdeYears.toFixed(1)} yr</span>
+              </div>
+              <input
+                type="range"
+                min={1}
+                max={15}
+                step={0.5}
+                value={pdeYears}
+                onChange={(e) => setPdeYears(Number(e.target.value))}
+                className="w-full accent-[#b91c1c]"
+              />
+            </div>
+
+            <MathEquation
+              displayMode
+              equationNumber="N1"
+              latex="R(C)\frac{\partial C}{\partial t} = \nabla \cdot (\mathbf{D}\nabla C) - \mathbf{v}\cdot\nabla C - k_{\text{PRB}}(\mathbf{x})C"
+            />
+
+            <div className="p-3 rounded bg-[#f4f1ea] dark:bg-[#1a1a1a] text-xs space-y-1">
+              <div className="font-semibold text-[#18181b] dark:text-white">
+                Tobit MCMC Posterior ({mcmcResult.draws} post-burn draws)
+              </div>
+              <div className="font-mono text-[#524d46] dark:text-[#a8a298]">
+                μ̂ = {mcmcResult.muMean.toFixed(3)} · 95% CrI [{mcmcResult.muCi95[0].toFixed(2)},{' '}
+                {mcmcResult.muCi95[1].toFixed(2)}]
+              </div>
+              <div className="font-mono text-[#0f766e] dark:text-[#34d399]">
+                Predictive P95: {mcmcResult.posteriorPredictiveP95.toFixed(2)} {site.gwUnit} · Acc:{' '}
+                {(mcmcResult.acceptanceRate * 100).toFixed(0)}%
+              </div>
+            </div>
+          </div>
+
+          <div className="xl:col-span-8">
+            <EditorialFigure
+              kicker={`2D REACTIVE TRANSPORT PDE · ${site.code}`}
+              title="Freundlich-Retarded Plume & PRB Degradation Field"
+              subtitle={`Peak ${pdeResult.peakConc.toFixed(1)} · PRB degraded ${pdeResult.prbMassDegraded.toFixed(0)} mass units (${pdeResult.cflSteps} CFL steps, mean R=${pdeResult.meanRetardation.toFixed(2)}).`}
+              sourceNote="Telluris Rust/TS Parity PDE Solver"
+              methodNote="Upwind advection + central dispersion + Freundlich R(C)"
+              exportFilename={`telluris_pde_${site.code.toLowerCase()}.png`}
+              receipt={receipt}
+            >
+              <svg viewBox="0 0 600 320" className="w-full h-auto">
+                {Array.from({ length: pdeResult.ny }).map((_, y) =>
+                  Array.from({ length: pdeResult.nx }).map((__, x) => {
+                    const val = pdeResult.grid[y * pdeResult.nx + x];
+                    const norm = Math.min(1, val / Math.max(1, pdeResult.peakConc));
+                    const idx = Math.min(5, Math.floor(norm * 5.99));
+                    const [r, g, b] = PUB_COLORS.heatRamp[idx];
+                    return (
+                      <rect
+                        key={`${x}-${y}`}
+                        x={40 + x * 13}
+                        y={20 + y * 11}
+                        width={13.2}
+                        height={11.2}
+                        fill={`rgb(${r},${g},${b})`}
+                      />
+                    );
+                  })
+                )}
+                {/* PRB Zone Overlay */}
+                <rect
+                  x={40 + Math.floor(pdeResult.nx * 0.425) * 13}
+                  y={20 + Math.floor(pdeResult.ny * 0.2) * 11}
+                  width={3 * 13}
+                  height={Math.floor(pdeResult.ny * 0.58) * 11}
+                  fill="none"
+                  stroke={PUB_COLORS.teal}
+                  strokeWidth={2}
+                  strokeDasharray="4 3"
+                />
+                <text
+                  x={40 + Math.floor(pdeResult.nx * 0.45) * 13}
+                  y={15}
+                  textAnchor="middle"
+                  fontSize={10}
+                  fontWeight={700}
+                  fill={PUB_COLORS.teal}
+                >
+                  PRB Reaction Wall
+                </text>
+              </svg>
+            </EditorialFigure>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: SETTLEMENT WAR-ROOM & VERIFIABLE AUDIT CERTIFICATE */}
+      {tab === 'settlement' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div className="lg:col-span-5 rounded-lg border border-[#cfc8bc] dark:border-[#262626] bg-[#f8f5ef] dark:bg-[#141414] p-5 space-y-4">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-[#524d46] dark:text-[#a8a298]">
+              Three-Party Settlement Constraints
+            </h2>
+            <div>
+              <div className="flex justify-between text-xs mb-1">
+                <span>Regulator: Max 50-Yr Exceedance</span>
+                <span className="font-mono text-[#b91c1c]">≤ {regulatorMaxExceedPct.toFixed(1)}%</span>
+              </div>
+              <input
+                type="range"
+                min={20}
+                max={100}
+                step={0.5}
+                value={regulatorMaxExceedPct}
+                onChange={(e) => setRegulatorMaxExceedPct(Number(e.target.value))}
+                className="w-full accent-[#b91c1c]"
+              />
+            </div>
+            <div>
+              <div className="flex justify-between text-xs mb-1">
+                <span>Site Owner: Max Tail CVaR₉₅ Liability</span>
+                <span className="font-mono text-[#b91c1c]">≤ ${ownerMaxLiabilityK}k</span>
+              </div>
+              <input
+                type="range"
+                min={40}
+                max={350}
+                step={10}
+                value={ownerMaxLiabilityK}
+                onChange={(e) => setOwnerMaxLiabilityK(Number(e.target.value))}
+                className="w-full accent-[#b91c1c]"
+              />
+            </div>
+            <div>
+              <div className="flex justify-between text-xs mb-1">
+                <span>Community: Max Residual Carbon</span>
+                <span className="font-mono text-[#b91c1c]">≤ {communityMaxCarbonT} tCO₂e</span>
+              </div>
+              <input
+                type="range"
+                min={8}
+                max={50}
+                step={2}
+                value={communityMaxCarbonT}
+                onChange={(e) => setCommunityMaxCarbonT(Number(e.target.value))}
+                className="w-full accent-[#b91c1c]"
+              />
+            </div>
+          </div>
+
+          <div className="lg:col-span-7 rounded-lg border border-[#cfc8bc] dark:border-[#262626] bg-[#f8f5ef] dark:bg-[#141414] p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-serif font-semibold text-[#18181b] dark:text-[#f3f1ec]">
+                Pareto-Certified Compromise &amp; SHA-256 Audit Proof
+              </h2>
+              <span className="px-2.5 py-1 rounded text-xs font-mono font-semibold bg-[#f4f1ea] dark:bg-[#1a1a1a] text-[#18181b] dark:text-white">
+                {inverse.feasibility}
+              </span>
+            </div>
+            <p className="text-xs text-[#524d46] dark:text-[#a8a298]">{inverse.rationale}</p>
+
+            <div className="flex flex-wrap gap-3">
+              <button
+                type="button"
+                onClick={handleIssueCertificate}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded bg-[#0f766e] hover:bg-[#0d5e58] text-white text-xs font-semibold"
+              >
+                <ShieldCheck className="w-4 h-4" />
+                Generate &amp; Verify SHA-256 Audit Certificate
+              </button>
+              {certResult && (
+                <button
+                  type="button"
+                  onClick={handleDownloadCert}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded border border-[#cfc8bc] dark:border-[#2e2e2e] bg-[#f4f1ea] dark:bg-[#1a1a1a] text-xs font-semibold text-[#18181b] dark:text-white"
+                >
+                  <Download className="w-4 h-4" />
+                  Download JSON-LD
+                </button>
+              )}
+            </div>
+
+            {certResult && (
+              <div className="p-3.5 rounded border border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 text-xs space-y-1.5">
+                <div className="flex items-center gap-1.5 font-semibold text-emerald-800 dark:text-emerald-300">
+                  <CheckCircle2 className="w-4 h-4" />
+                  {certResult.reason}
+                </div>
+                <div className="font-mono text-[11px] break-all text-[#524d46] dark:text-[#a8a298]">
+                  SHA-256: {certResult.cert.proof.digestHex}
+                </div>
+                <div className="font-mono text-[11px] text-[#524d46] dark:text-[#a8a298]">
+                  Input Hash: {certResult.cert.payload.inputDataHash.slice(0, 24)}…
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: GROUNDED REGULATORY COPILOT */}
+      {tab === 'copilot' && (
+        <div className="rounded-lg border border-[#cfc8bc] dark:border-[#262626] bg-[#f8f5ef] dark:bg-[#141414] p-5 space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold uppercase tracking-wider text-[#524d46] dark:text-[#a8a298]">
+              Grounded Scientific &amp; Regulatory Copilot
+            </h2>
+            <span className="text-[11px] font-mono text-[#6b645c]">
+              Grounded to {site.code} · {receipt}
+            </span>
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input
+              type="text"
+              value={question}
+              onChange={(e) => setQuestion(e.target.value)}
+              className="flex-1 px-3 py-2 rounded border border-[#cfc8bc] dark:border-[#2e2e2e] bg-white dark:bg-[#0f0f0f] text-sm text-[#18181b] dark:text-[#f3f1ec]"
+              placeholder="Ask about shadow prices, conformal coverage, or draft a statutory variance memo..."
+            />
+            <button
+              type="button"
+              onClick={handleAskCopilot}
+              disabled={copilotLoading}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded bg-[#b91c1c] hover:bg-[#991b1b] text-white text-xs font-semibold"
+            >
+              <Send className="w-3.5 h-3.5" />
+              {copilotLoading ? 'Synthesizing...' : 'Synthesize'}
+            </button>
+          </div>
+
+          {copilotReply && (
+            <div className="space-y-3 pt-2">
+              <div className="flex flex-wrap gap-2">
+                {copilotReply.groundedMetrics.map((m) => (
+                  <span
+                    key={m}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#f4f1ea] dark:bg-[#1a1a1a] text-[11px] font-mono text-[#524d46] dark:text-[#a8a298]"
+                  >
+                    <FileCheck2 className="w-3 h-3 text-[#0f766e]" />
+                    {m}
+                  </span>
+                ))}
+              </div>
+              <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed p-4 rounded border border-[#e0d9ce] dark:border-[#262626] bg-white dark:bg-[#0f0f0f] text-[#18181b] dark:text-[#f3f1ec]">
+                {copilotReply.answer}
+              </pre>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};

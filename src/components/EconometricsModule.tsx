@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { BenchmarkSite, RegulatoryRuleGraph } from '../data/benchmarks';
 import {
   EconometricsParams,
@@ -30,7 +30,7 @@ const DEFAULT_PARAMS: EconometricsParams = {
   showGroundTruth: true,
 };
 
-export const EconometricsModule: React.FC<EconometricsModuleProps> = ({
+export const EconometricsModule: React.FC<EconometricsModuleProps> = React.memo(({
   site,
   jurisdiction,
   presetOverrides,
@@ -67,9 +67,11 @@ export const EconometricsModule: React.FC<EconometricsModuleProps> = ({
     }
   }, [empiricalCensoringRate]);
 
+  const deferredParams = useDeferredValue(params);
+
   const result = useMemo(
-    () => runEconometricsModel(site, jurisdiction, params),
-    [site, jurisdiction, params]
+    () => runEconometricsModel(site, jurisdiction, deferredParams),
+    [site, jurisdiction, deferredParams]
   );
 
   useEffect(() => {
@@ -852,4 +854,4 @@ export const EconometricsModule: React.FC<EconometricsModuleProps> = ({
       </div>
     </div>
   );
-};
+});

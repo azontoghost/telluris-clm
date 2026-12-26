@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useDeferredValue, useMemo, useState, useTransition } from 'react';
 import { BenchmarkSite, RegulatoryRuleGraph } from '../data/benchmarks';
 import {
   EnvironmentalIngestionResult,
@@ -66,12 +66,23 @@ interface NexusStudioModuleProps {
 
 type NexusTab = 'ingest' | 'pde_mcmc' | 'settlement' | 'copilot' | 'spatial_mix' | 'leaderboard' | 'plume_3d';
 
-export const NexusStudioModule: React.FC<NexusStudioModuleProps> = ({
+export const NexusStudioModule: React.FC<NexusStudioModuleProps> = React.memo(({
   site,
   jurisdiction,
   receipt,
 }) => {
   const [tab, setTab] = useState<NexusTab>('ingest');
+  const [pendingTab, setPendingTab] = useState<NexusTab | null>(null);
+  const [, startTabTransition] = useTransition();
+
+  const selectTab = (next: NexusTab) => {
+    setPendingTab(next);
+    startTabTransition(() => {
+      setTab(next);
+      setPendingTab(null);
+    });
+  };
+  const displayedTab = pendingTab ?? tab;
 
   // Tab 1: Live Data Ingestion
   const [ingestion, setIngestion] = useState<EnvironmentalIngestionResult>(() =>
@@ -86,25 +97,30 @@ export const NexusStudioModule: React.FC<NexusStudioModuleProps> = ({
   const [prbRateYr, setPrbRateYr] = useState(1.6);
   const [pdeYears, setPdeYears] = useState(5.0);
 
-  const pdeResult = useMemo(
-    () =>
-      runReactiveTransportPde({
-        velocityMYr: site.groundTruth.seepageVelocityMYr,
-        dispersionLong: 12.0,
-        dispersionTrans: 3.0,
-        freundlichKf,
-        freundlichN,
-        prbRateYr,
-        years: pdeYears,
-      }),
-    [site.groundTruth.seepageVelocityMYr, freundlichKf, freundlichN, prbRateYr, pdeYears]
-  );
+  const dKf = useDeferredValue(freundlichKf);
+  const dN = useDeferredValue(freundlichN);
+  const dPrbRateYr = useDeferredValue(prbRateYr);
+  const dPdeYears = useDeferredValue(pdeYears);
+
+  const pdeResult = useMemo(() => {
+    if (tab !== 'pde_mcmc') return null;
+    return runReactiveTransportPde({
+      velocityMYr: site.groundTruth.seepageVelocityMYr,
+      dispersionLong: 12.0,
+      dispersionTrans: 3.0,
+      freundlichKf: dKf,
+      freundlichN: dN,
+      prbRateYr: dPrbRateYr,
+      years: dPdeYears,
+    });
+  }, [tab, site.groundTruth.seepageVelocityMYr, dKf, dN, dPrbRateYr, dPdeYears]);
 
   const mcmcResult = useMemo(() => {
+    if (tab !== 'pde_mcmc') return null;
     const logObs = ingestion.records.map((r) => Math.log(Math.max(0.005, r.value)));
     const cens = ingestion.records.map((r) => r.censored);
     return runMcmcTobitPosterior(logObs, cens, 1400);
-  }, [ingestion]);
+  }, [tab, ingestion]);
 
   // Tab 3: Multi-Stakeholder Settlement War-Room & Verifiable Audit Certificate
   const [regulatorMaxExceedPct, setRegulatorMaxExceedPct] = useState(99.8);
@@ -116,19 +132,24 @@ export const NexusStudioModule: React.FC<NexusStudioModuleProps> = ({
     reason: string;
   } | null>(null);
 
-  const conformal = useMemo(
-    () =>
-      computeConformalComplianceBounds({
-        site,
-        jurisdiction,
-        alpha: 0.05,
-        censoringFraction: ingestion.censoringRate,
-        heavyTailDf: 4.0,
-      }),
-    [site, jurisdiction, ingestion.censoringRate]
-  );
+  const dRegMax = useDeferredValue(regulatorMaxExceedPct);
+  const dOwnerMax = useDeferredValue(ownerMaxLiabilityK);
+  const dCommMax = useDeferredValue(communityMaxCarbonT);
 
+  const needsConformal =
+    tab === 'settlement' || tab === 'copilot' || tab === 'plume_3d' || tab === 'leaderboard';
   const needsInverseOrCvar = tab === 'settlement' || tab === 'copilot' || tab === 'plume_3d';
+
+  const conformal = useMemo(() => {
+    if (!needsConformal) return null;
+    return computeConformalComplianceBounds({
+      site,
+      jurisdiction,
+      alpha: 0.05,
+      censoringFraction: ingestion.censoringRate,
+      heavyTailDf: 4.0,
+    });
+  }, [needsConformal, site, jurisdiction, ingestion.censoringRate]);
 
   const inverse = useMemo(() => {
     if (!needsInverseOrCvar) {
@@ -150,11 +171,11 @@ export const NexusStudioModule: React.FC<NexusStudioModuleProps> = ({
     return solveInverseRemediationDesign({
       site,
       jurisdiction,
-      targetExceedancePct: regulatorMaxExceedPct,
-      maxLiabilityK: ownerMaxLiabilityK,
-      maxCarbonTonnes: communityMaxCarbonT,
+      targetExceedancePct: dRegMax,
+      maxLiabilityK: dOwnerMax,
+      maxCarbonTonnes: dCommMax,
     });
-  }, [needsInverseOrCvar, site, jurisdiction, regulatorMaxExceedPct, ownerMaxLiabilityK, communityMaxCarbonT]);
+  }, [needsInverseOrCvar, site, jurisdiction, dRegMax, dOwnerMax, dCommMax]);
 
   const cvarSummary = useMemo(() => {
     if (!needsInverseOrCvar) {
@@ -190,41 +211,43 @@ export const NexusStudioModule: React.FC<NexusStudioModuleProps> = ({
   const [pfosKf, setPfosKf] = useState(0.65);
   const [pfbsKf, setPfbsKf] = useState(0.12);
 
-  const spatialConformal = useMemo(
-    () =>
-      computeSpatialConformalMap(site, jurisdiction, {
-        alpha: 0.05,
-        kernelBandwidthM: spatialBandwidthM,
-        censoringFraction: ingestion.censoringRate,
-      }),
-    [site, jurisdiction, spatialBandwidthM, ingestion.censoringRate]
-  );
+  const dSpatialBw = useDeferredValue(spatialBandwidthM);
+  const dPfosKf = useDeferredValue(pfosKf);
+  const dPfbsKf = useDeferredValue(pfbsKf);
 
-  const coTransport = useMemo(
-    () =>
-      runMultiPfasCoTransport({
-        velocityMYr: site.groundTruth.seepageVelocityMYr,
-        kfPfos: pfosKf,
-        kfPfbs: pfbsKf,
-        prbEfficiency: Math.min(0.85, prbRateYr / 4),
-      }),
-    [site.groundTruth.seepageVelocityMYr, pfosKf, pfbsKf, prbRateYr]
-  );
+  const needsSpatialConformal = tab === 'spatial_mix' || tab === 'leaderboard';
+  const spatialConformal = useMemo(() => {
+    if (!needsSpatialConformal) return null;
+    return computeSpatialConformalMap(site, jurisdiction, {
+      alpha: 0.05,
+      kernelBandwidthM: dSpatialBw,
+      censoringFraction: ingestion.censoringRate,
+    });
+  }, [needsSpatialConformal, site, jurisdiction, dSpatialBw, ingestion.censoringRate]);
 
-  const aciResult = useMemo(
-    () =>
-      runAdaptiveConformalStewardship(site, jurisdiction, {
-        alpha: 0.1,
-        climateDriftRate: 0.035,
-        decayHazard: 0.025,
-      }),
-    [site, jurisdiction]
-  );
+  const coTransport = useMemo(() => {
+    if (tab !== 'spatial_mix') return null;
+    return runMultiPfasCoTransport({
+      velocityMYr: site.groundTruth.seepageVelocityMYr,
+      kfPfos: dPfosKf,
+      kfPfbs: dPfbsKf,
+      prbEfficiency: Math.min(0.85, dPrbRateYr / 4),
+    });
+  }, [tab, site.groundTruth.seepageVelocityMYr, dPfosKf, dPfbsKf, dPrbRateYr]);
 
-  const cevsiResult = useMemo(
-    () => computeConformalEvsi(site, jurisdiction, { censoringFraction: ingestion.censoringRate }),
-    [site, jurisdiction, ingestion.censoringRate]
-  );
+  const aciResult = useMemo(() => {
+    if (tab !== 'spatial_mix') return null;
+    return runAdaptiveConformalStewardship(site, jurisdiction, {
+      alpha: 0.1,
+      climateDriftRate: 0.035,
+      decayHazard: 0.025,
+    });
+  }, [tab, site, jurisdiction]);
+
+  const cevsiResult = useMemo(() => {
+    if (tab !== 'spatial_mix') return null;
+    return computeConformalEvsi(site, jurisdiction, { censoringFraction: ingestion.censoringRate });
+  }, [tab, site, jurisdiction, ingestion.censoringRate]);
 
   // Tab 6: Viral Share & Badge Copy
   const [copiedShare, setCopiedShare] = useState(false);
@@ -234,17 +257,18 @@ export const NexusStudioModule: React.FC<NexusStudioModuleProps> = ({
   const [verticalExchange, setVerticalExchange] = useState(0.14);
   const [privacyEpsilonDp, setPrivacyEpsilonDp] = useState(3.0);
   const [dossierBanner, setDossierBanner] = useState<string | null>(null);
+  const dPrivacyEps = useDeferredValue(privacyEpsilonDp);
 
-  const federatedResult = useMemo(
-    () =>
-      runFederatedConformalCalibration(Object.values(BENCHMARK_SITES), JURISDICTIONS, {
-        alpha: 0.05,
-        privacyEpsilonDp,
-      }),
-    [privacyEpsilonDp]
-  );
+  const federatedResult = useMemo(() => {
+    if (tab !== 'plume_3d') return null;
+    return runFederatedConformalCalibration(Object.values(BENCHMARK_SITES), JURISDICTIONS, {
+      alpha: 0.05,
+      privacyEpsilonDp: dPrivacyEps,
+    });
+  }, [tab, dPrivacyEps]);
 
   const handleDownloadDossier = async () => {
+    if (!conformal) return;
     const res = await buildRegulatoryFilingZip({
       site,
       jurisdiction,
@@ -309,6 +333,7 @@ export const NexusStudioModule: React.FC<NexusStudioModuleProps> = ({
   };
 
   const handleIssueCertificate = async () => {
+    if (!conformal) return;
     const inputDataHash = await sha256Hex(
       JSON.stringify(ingestion.records.map((r) => `${r.stationId}:${r.value}:${r.censored}`))
     );
@@ -346,7 +371,7 @@ export const NexusStudioModule: React.FC<NexusStudioModuleProps> = ({
   };
 
   const handleAskCopilot = async () => {
-    if (!question.trim()) return;
+    if (!question.trim() || !conformal) return;
     setCopilotLoading(true);
     const reply = await queryGroundedCopilot(question, {
       site,
@@ -389,16 +414,16 @@ export const NexusStudioModule: React.FC<NexusStudioModuleProps> = ({
               ] as const
             ).map((t) => {
               const Icon = t.icon;
-              const active = tab === t.id;
+              const active = displayedTab === t.id;
               return (
                 <button
                   key={t.id}
                   type="button"
-                  onClick={() => setTab(t.id)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded transition-colors ${
+                  onClick={() => selectTab(t.id)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded ${
                     active
                       ? 'bg-[#b91c1c] text-white shadow-sm'
-                      : 'text-[#524d46] dark:text-[#a8a298] hover:text-[#18181b] dark:hover:text-white'
+                      : 'text-[#524d46] dark:text-[#a8a298] hover:text-[#18181b] dark:hover:text-white hover:bg-[#e8e3dc]/70 dark:hover:bg-[#242424]'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5" />
@@ -510,7 +535,7 @@ export const NexusStudioModule: React.FC<NexusStudioModuleProps> = ({
       )}
 
       {/* TAB 2: 2D REACTIVE TRANSPORT PDE & TOBIT MCMC */}
-      {tab === 'pde_mcmc' && (
+      {tab === 'pde_mcmc' && pdeResult && mcmcResult && (
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
           <div className="xl:col-span-4 rounded-lg border border-[#cfc8bc] dark:border-[#262626] bg-[#f8f5ef] dark:bg-[#141414] p-4 space-y-4">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-[#524d46] dark:text-[#a8a298]">
@@ -759,7 +784,7 @@ export const NexusStudioModule: React.FC<NexusStudioModuleProps> = ({
       )}
 
       {/* TAB 5: SPATIAL CONFORMAL KRIGING & MULTI-PFAS CO-TRANSPORT */}
-      {tab === 'spatial_mix' && (
+      {tab === 'spatial_mix' && spatialConformal && coTransport && aciResult && cevsiResult && (
         <div className="space-y-6">
           <SubsurfaceCrossSectionSvg
             site={site}
@@ -917,7 +942,7 @@ export const NexusStudioModule: React.FC<NexusStudioModuleProps> = ({
       )}
 
       {/* TAB 6: OPEN BENCHMARK LEADERBOARD & VIRAL SHARE */}
-      {tab === 'leaderboard' && (
+      {tab === 'leaderboard' && conformal && spatialConformal && (
         <div className="space-y-6">
           <div className="rounded-lg border border-[#cfc8bc] dark:border-[#262626] bg-[#f8f5ef] dark:bg-[#141414] p-5 flex flex-wrap items-center justify-between gap-4">
             <div>
@@ -1006,7 +1031,7 @@ export const NexusStudioModule: React.FC<NexusStudioModuleProps> = ({
       )}
 
       {/* TAB 7: 3D MULTI-LAYER PLUME, FEDERATED CONFORMAL & FILING DOSSIER */}
-      {tab === 'plume_3d' && (
+      {tab === 'plume_3d' && federatedResult && (
         <div className="space-y-6">
           <Plume3dExplorer
             site={site}
@@ -1151,4 +1176,4 @@ export const NexusStudioModule: React.FC<NexusStudioModuleProps> = ({
       )}
     </div>
   );
-};
+});

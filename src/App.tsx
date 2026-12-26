@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import {
   BENCHMARK_SITES,
   BenchmarkSite,
@@ -7,41 +7,83 @@ import {
   JurisdictionId,
   RegulatoryRuleGraph,
 } from './data/benchmarks';
-const EconometricsModule = lazy(() =>
-  import('./components/EconometricsModule').then((m) => ({ default: m.EconometricsModule }))
+
+const loadEconometrics = () =>
+  import('./components/EconometricsModule').then((m) => ({ default: m.EconometricsModule }));
+const loadSpde = () =>
+  import('./components/SpatialSpdeModule').then((m) => ({ default: m.SpatialSpdeModule }));
+const loadCvar = () =>
+  import('./components/CvarReuseModule').then((m) => ({ default: m.CvarReuseModule }));
+const loadCsm = () =>
+  import('./components/CausalCsmModule').then((m) => ({ default: m.CausalCsmModule }));
+const loadTwin = () =>
+  import('./components/DigitalTwinModule').then((m) => ({ default: m.DigitalTwinModule }));
+const loadPortfolio = () =>
+  import('./components/EqualEarthAtlas').then((m) => ({ default: m.EqualEarthAtlas }));
+const loadFrontier = () =>
+  import('./components/FrontierLabModule').then((m) => ({ default: m.FrontierLabModule }));
+const loadNexus = () =>
+  import('./components/NexusStudioModule').then((m) => ({ default: m.NexusStudioModule }));
+
+const MODULE_PREFETCHERS: Record<string, () => Promise<unknown>> = {
+  econometrics: loadEconometrics,
+  spde: loadSpde,
+  cvar: loadCvar,
+  csm: loadCsm,
+  twin: loadTwin,
+  portfolio: loadPortfolio,
+  frontier: loadFrontier,
+  nexus: loadNexus,
+};
+
+const EconometricsModule = lazy(loadEconometrics);
+const SpatialSpdeModule = lazy(loadSpde);
+const CvarReuseModule = lazy(loadCvar);
+const CausalCsmModule = lazy(loadCsm);
+const DigitalTwinModule = lazy(loadTwin);
+const EqualEarthAtlas = lazy(loadPortfolio);
+const FrontierLabModule = lazy(loadFrontier);
+const NexusStudioModule = lazy(loadNexus);
+
+const ScenarioDiffBar = lazy(() =>
+  import('./components/ScenarioDiffBar').then((m) => ({ default: m.ScenarioDiffBar }))
 );
-const SpatialSpdeModule = lazy(() =>
-  import('./components/SpatialSpdeModule').then((m) => ({ default: m.SpatialSpdeModule }))
+const GuidedSpotlightTour = lazy(() =>
+  import('./components/GuidedSpotlightTour').then((m) => ({ default: m.GuidedSpotlightTour }))
 );
-const CvarReuseModule = lazy(() =>
-  import('./components/CvarReuseModule').then((m) => ({ default: m.CvarReuseModule }))
+const PipelineContractsDrawer = lazy(() =>
+  import('./components/PipelineContractsDrawer').then((m) => ({
+    default: m.PipelineContractsDrawer,
+  }))
 );
-const CausalCsmModule = lazy(() =>
-  import('./components/CausalCsmModule').then((m) => ({ default: m.CausalCsmModule }))
+const RefereeWalkthroughDrawer = lazy(() =>
+  import('./components/RefereeWalkthroughDrawer').then((m) => ({
+    default: m.RefereeWalkthroughDrawer,
+  }))
 );
-const DigitalTwinModule = lazy(() =>
-  import('./components/DigitalTwinModule').then((m) => ({ default: m.DigitalTwinModule }))
+const CloudWorkspaceDrawer = lazy(() =>
+  import('./components/CloudWorkspaceDrawer').then((m) => ({ default: m.CloudWorkspaceDrawer }))
 );
-const EqualEarthAtlas = lazy(() =>
-  import('./components/EqualEarthAtlas').then((m) => ({ default: m.EqualEarthAtlas }))
+const QuickBiasCalculatorModal = lazy(() =>
+  import('./components/QuickBiasCalculatorModal').then((m) => ({
+    default: m.QuickBiasCalculatorModal,
+  }))
 );
-const FrontierLabModule = lazy(() =>
-  import('./components/FrontierLabModule').then((m) => ({ default: m.FrontierLabModule }))
+const CommandPaletteModal = lazy(() =>
+  import('./components/CommandPaletteModal').then((m) => ({ default: m.CommandPaletteModal }))
 );
-const NexusStudioModule = lazy(() =>
-  import('./components/NexusStudioModule').then((m) => ({ default: m.NexusStudioModule }))
+const StressTestStudioModal = lazy(() =>
+  import('./components/StressTestStudioModal').then((m) => ({ default: m.StressTestStudioModal }))
 );
-import { ScenarioDiffBar } from './components/ScenarioDiffBar';
-import { GuidedSpotlightTour } from './components/GuidedSpotlightTour';
-import { InverseDesignResult } from './models/novelDecisionEngine';
-import { DrawerTab, PipelineContractsDrawer } from './components/PipelineContractsDrawer';
-import { RefereeWalkthroughDrawer } from './components/RefereeWalkthroughDrawer';
-import { CloudWorkspaceDrawer } from './components/CloudWorkspaceDrawer';
-import { QuickBiasCalculatorModal } from './components/QuickBiasCalculatorModal';
-import { CommandPaletteModal } from './components/CommandPaletteModal';
-import { StressTestStudioModal } from './components/StressTestStudioModal';
-import { CustomDataStudioModal } from './components/CustomDataStudioModal';
-import { OutputPublishModal } from './components/OutputPublishModal';
+const CustomDataStudioModal = lazy(() =>
+  import('./components/CustomDataStudioModal').then((m) => ({ default: m.CustomDataStudioModal }))
+);
+const OutputPublishModal = lazy(() =>
+  import('./components/OutputPublishModal').then((m) => ({ default: m.OutputPublishModal }))
+);
+
+import type { InverseDesignResult } from './models/novelDecisionEngine';
+import type { DrawerTab } from './components/PipelineContractsDrawer';
 import {
   applyCrossModelCascadeToSite,
   CrossModelCascadeState,
@@ -197,21 +239,46 @@ export default function App() {
   const toolsRef = useRef<HTMLDivElement | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
 
+  const [pendingModule, setPendingModule] = useState<ActiveModuleId | null>(null);
+  const [isNavPending, startNavTransition] = useTransition();
+  const prefetchedRef = useRef<Set<string>>(new Set());
+
+  const prefetchModule = useCallback((mod: ActiveModuleId) => {
+    if (prefetchedRef.current.has(mod)) return;
+    prefetchedRef.current.add(mod);
+    const loader = MODULE_PREFETCHERS[mod];
+    if (loader) {
+      void loader();
+    }
+  }, []);
+
   const navigateModule = useCallback((nextMod: ActiveModuleId) => {
-    startTransition(() => {
+    setPendingModule(nextMod);
+    startNavTransition(() => {
       setActiveModule(nextMod);
+      setPendingModule(null);
     });
   }, []);
 
+  const displayedModule = pendingModule ?? activeModule;
+
   useEffect(() => {
+    if (!toolsOpen) return;
     const onDocClick = (e: MouseEvent) => {
       if (toolsRef.current && !toolsRef.current.contains(e.target as Node)) {
         setToolsOpen(false);
       }
     };
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setToolsOpen(false);
+    };
     document.addEventListener('mousedown', onDocClick);
-    return () => document.removeEventListener('mousedown', onDocClick);
-  }, []);
+    document.addEventListener('keydown', onEsc);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      document.removeEventListener('keydown', onEsc);
+    };
+  }, [toolsOpen]);
   const [authUser, setAuthUser] = useState<User | null>(null);
 
   const [theme, setTheme] = useState<ThemeMode>(() => {
@@ -345,12 +412,17 @@ export default function App() {
     (nextPresetId: NarrativePresetId, overrideModule?: ActiveModuleId) => {
       const found = NARRATIVE_PRESETS.find((p) => p.id === nextPresetId);
       if (!found) return;
-      setInverseOverrides(null);
-      setPresetId(found.id);
-      setSiteId(found.siteId);
-      setJurisdictionId(found.jurisdictionId);
-      setActiveModule(overrideModule ?? found.targetModule);
-      setPresetRevision((r) => r + 1);
+      const targetMod = overrideModule ?? found.targetModule;
+      setPendingModule(targetMod);
+      startNavTransition(() => {
+        setInverseOverrides(null);
+        setPresetId(found.id);
+        setSiteId(found.siteId);
+        setJurisdictionId(found.jurisdictionId);
+        setActiveModule(targetMod);
+        setPresetRevision((r) => r + 1);
+        setPendingModule(null);
+      });
     },
     []
   );
@@ -512,7 +584,7 @@ export default function App() {
     [activeModule, siteId, jurisdictionId, presetId]
   );
 
-  const activeSnapshot = useMemo(() => {
+  const computeActiveSnapshot = useCallback(() => {
     const gamma = activePreset.overrides?.riskAversionGamma ?? 0.6;
     const cvar = solveCvarReuse(coupledSite, jurisdiction, {
       volumeScale: 1.0,
@@ -555,30 +627,64 @@ export default function App() {
     };
   }, [coupledSite, jurisdiction, activePreset, cascadeState.gwSeriesOverride]);
 
-  const handleLoadCloudScenario = (doc: SavedScenarioDoc) => {
-    setSiteId(doc.siteId);
-    setJurisdictionId(doc.jurisdictionId);
-    setPresetId(doc.presetId);
-    setActiveModule(doc.moduleId);
-    setPresetRevision((r) => r + 1);
-  };
+  const needsSnapshot = showDiffBar || cloudDrawerOpen || outputModalOpen;
+  const activeSnapshot = useMemo(
+    () => (needsSnapshot ? computeActiveSnapshot() : null),
+    [needsSnapshot, computeActiveSnapshot]
+  );
 
-  const handleQuickOverleafZip = () => {
+  const handleSelectSiteAndModule = useCallback(
+    (sId: BenchmarkSiteId, mod: ActiveModuleId) => {
+      setPendingModule(mod);
+      startNavTransition(() => {
+        setSiteId(sId);
+        setActiveModule(mod);
+        setPendingModule(null);
+      });
+    },
+    []
+  );
+
+  const handleSelectJurisdiction = useCallback((jId: JurisdictionId) => {
+    startNavTransition(() => {
+      setJurisdictionId(jId);
+    });
+  }, []);
+
+  const handleLoadCloudScenario = useCallback((doc: SavedScenarioDoc) => {
+    setPendingModule(doc.moduleId);
+    startNavTransition(() => {
+      setSiteId(doc.siteId);
+      setJurisdictionId(doc.jurisdictionId);
+      setPresetId(doc.presetId);
+      setActiveModule(doc.moduleId);
+      setPresetRevision((r) => r + 1);
+      setPendingModule(null);
+    });
+  }, []);
+
+  const handleQuickOverleafZip = useCallback(() => {
+    const snap = activeSnapshot ?? computeActiveSnapshot();
     const verification = runCrossModuleVerificationSuite(site, jurisdiction);
     void downloadOverleafStarterZip({
       site,
       jurisdiction,
       receipt: runReceipt,
-      cvar: activeSnapshot.cvar,
-      evsi: activeSnapshot.evsi,
+      cvar: snap.cvar,
+      evsi: snap.evsi,
       verification,
     });
-  };
+  }, [activeSnapshot, computeActiveSnapshot, site, jurisdiction, runReceipt]);
 
   return (
     <div className="min-h-screen flex flex-col overflow-x-hidden bg-[#e8e3dc] dark:bg-[#0f0f0f] text-[#18181b] dark:text-[#f3f1ec] transition-colors duration-150">
       {/* Bar 1: Clean Single-Row Top Navigation */}
-      <header className="sticky top-0 z-30 bg-[#f4f1ea] dark:bg-[#141414] border-b border-[#cfc8bc] dark:border-[#262626]">
+      <header className="sticky top-0 z-30 relative bg-[#f4f1ea] dark:bg-[#141414] border-b border-[#cfc8bc] dark:border-[#262626]">
+        {isNavPending && (
+          <div className="absolute top-0 left-0 right-0 h-[2px] overflow-hidden bg-transparent pointer-events-none">
+            <div className="h-full w-1/2 bg-[#dc2626] telluris-loading-bar" />
+          </div>
+        )}
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
           {/* Brand */}
           <a
@@ -595,16 +701,19 @@ export default function App() {
           {/* Unified 8-View Navigation */}
           <nav
             aria-label="Scientific Models"
-            className="hidden lg:flex items-center gap-1.5 overflow-x-auto"
+            className="hidden lg:flex items-center gap-1 overflow-x-auto"
           >
             {NAV_ITEMS.map((item) => {
-              const active = activeModule === item.id;
+              const active = displayedModule === item.id;
               return (
                 <button
                   key={item.id}
                   type="button"
+                  aria-current={active ? 'page' : undefined}
+                  onMouseEnter={() => prefetchModule(item.id)}
+                  onFocus={() => prefetchModule(item.id)}
                   onClick={() => navigateModule(item.id)}
-                  className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap shrink-0 ${
                     active
                       ? 'bg-[#b91c1c] text-white shadow-xs'
                       : 'text-[#524d46] dark:text-[#a8a298] hover:text-[#18181b] dark:hover:text-white hover:bg-[#e8e3dc] dark:hover:bg-[#222222]'
@@ -752,13 +861,15 @@ export default function App() {
         {/* Mobile/Tablet Model Switcher */}
         <div className="lg:hidden border-t border-[#cfc8bc] dark:border-[#262626] px-4 py-2 flex items-center gap-1.5 overflow-x-auto bg-[#f4f1ea] dark:bg-[#141414]">
           {NAV_ITEMS.map((item) => {
-            const active = activeModule === item.id;
+            const active = displayedModule === item.id;
             return (
               <button
                 key={item.id}
                 type="button"
+                aria-current={active ? 'page' : undefined}
+                onTouchStart={() => prefetchModule(item.id)}
                 onClick={() => navigateModule(item.id)}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap shrink-0 ${
+                className={`px-3 py-2 text-xs font-medium rounded-md whitespace-nowrap shrink-0 ${
                   active
                     ? 'bg-[#b91c1c] text-white'
                     : 'text-[#524d46] dark:text-[#a8a298] hover:bg-[#e8e3dc] dark:hover:bg-[#222222]'
@@ -917,18 +1028,20 @@ export default function App() {
 
       {/* Main Scientific Workbench Stage */}
       <main id="top" className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-5">
-        {showDiffBar && (
-          <ScenarioDiffBar
-            currentSnapshot={{
-              siteCode: site.code,
-              jurisdictionCode: jurisdiction.frameworkCode,
-              directCost: activeSnapshot.metrics.directCost,
-              cvar95: activeSnapshot.metrics.cvar95,
-              savingsPct: activeSnapshot.metrics.savingsPct,
-              postAtt: activeSnapshot.metrics.postAtt,
-              receipt: runReceipt,
-            }}
-          />
+        {showDiffBar && activeSnapshot && (
+          <Suspense fallback={null}>
+            <ScenarioDiffBar
+              currentSnapshot={{
+                siteCode: site.code,
+                jurisdictionCode: jurisdiction.frameworkCode,
+                directCost: activeSnapshot.metrics.directCost,
+                cvar95: activeSnapshot.metrics.cvar95,
+                savingsPct: activeSnapshot.metrics.savingsPct,
+                postAtt: activeSnapshot.metrics.postAtt,
+                receipt: runReceipt,
+              }}
+            />
+          </Suspense>
         )}
         <Suspense
           fallback={
@@ -1028,10 +1141,7 @@ export default function App() {
             jurisdiction={jurisdiction}
             receipt={runReceipt}
             personaMode={personaMode}
-            onSelectSiteAndModule={(sId, mod) => {
-              setSiteId(sId);
-              setActiveModule(mod);
-            }}
+            onSelectSiteAndModule={handleSelectSiteAndModule}
             onApplyInverseDesign={handleApplyInverseDesign}
           />
         )}
@@ -1048,22 +1158,23 @@ export default function App() {
             activeJurisdiction={jurisdiction}
             allSites={allSitesList}
             allJurisdictions={allJurisdictionsList}
-            onSelectJurisdiction={(jId) => setJurisdictionId(jId)}
-            onSelectSiteAndModule={(sId, mod) => {
-              setSiteId(sId);
-              setActiveModule(mod);
-            }}
+            onSelectJurisdiction={handleSelectJurisdiction}
+            onSelectSiteAndModule={handleSelectSiteAndModule}
             receipt={runReceipt}
           />
         )}
         </Suspense>
       </main>
 
-      <GuidedSpotlightTour
-        open={tourOpen}
-        onClose={() => setTourOpen(false)}
-        onNavigateModule={setActiveModule}
-      />
+      {tourOpen && (
+        <Suspense fallback={null}>
+          <GuidedSpotlightTour
+            open={tourOpen}
+            onClose={() => setTourOpen(false)}
+            onNavigateModule={navigateModule}
+          />
+        </Suspense>
+      )}
 
       {/* Quiet Editorial Footer */}
       <footer className="border-t border-[#cfc8bc] dark:border-[#242424] bg-[#f4f1ea] dark:bg-[#141414] mt-8">
@@ -1083,117 +1194,142 @@ export default function App() {
         </div>
       </footer>
 
-      {/* Reproducible Polyglot Architecture, Overleaf ZIP & Verification Suite Drawer */}
-      <PipelineContractsDrawer
-        open={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
-        site={coupledSite}
-        jurisdiction={jurisdiction}
-        receipt={runReceipt}
-        initialTab={drawerTab}
-      />
+      {/* Conditionally Mounted Lazy Drawers & Modals (Zero Overhead While Closed) */}
+      {drawerOpen && (
+        <Suspense fallback={null}>
+          <PipelineContractsDrawer
+            open={drawerOpen}
+            onClose={() => setDrawerOpen(false)}
+            site={coupledSite}
+            jurisdiction={jurisdiction}
+            receipt={runReceipt}
+            initialTab={drawerTab}
+          />
+        </Suspense>
+      )}
 
-      {/* 3-Minute Guided Peer-Review Walkthrough Drawer */}
-      <RefereeWalkthroughDrawer
-        open={walkthroughOpen}
-        onClose={() => setWalkthroughOpen(false)}
-        onNavigateStep={(mod, pId) => {
-          if (pId) {
-            applyNarrativePreset(pId, mod);
-          } else {
-            setActiveModule(mod);
-          }
-        }}
-        onOpenManuscriptKit={() => openDrawer('manuscript')}
-        receipt={runReceipt}
-      />
+      {walkthroughOpen && (
+        <Suspense fallback={null}>
+          <RefereeWalkthroughDrawer
+            open={walkthroughOpen}
+            onClose={() => setWalkthroughOpen(false)}
+            onNavigateStep={(mod, pId) => {
+              if (pId) {
+                applyNarrativePreset(pId, mod);
+              } else {
+                navigateModule(mod);
+              }
+            }}
+            onOpenManuscriptKit={() => openDrawer('manuscript')}
+            receipt={runReceipt}
+          />
+        </Suspense>
+      )}
 
-      {/* Persistent Cloud Workspaces & Multi-Scenario Comparison Matrix */}
-      <CloudWorkspaceDrawer
-        open={cloudDrawerOpen}
-        onClose={() => setCloudDrawerOpen(false)}
-        user={authUser}
-        site={site}
-        jurisdiction={jurisdiction}
-        activeModule={activeModule}
-        presetId={presetId}
-        receipt={runReceipt}
-        activeMetrics={activeSnapshot.metrics}
-        onLoadScenario={handleLoadCloudScenario}
-      />
+      {cloudDrawerOpen && activeSnapshot && (
+        <Suspense fallback={null}>
+          <CloudWorkspaceDrawer
+            open={cloudDrawerOpen}
+            onClose={() => setCloudDrawerOpen(false)}
+            user={authUser}
+            site={site}
+            jurisdiction={jurisdiction}
+            activeModule={activeModule}
+            presetId={presetId}
+            receipt={runReceipt}
+            activeMetrics={activeSnapshot.metrics}
+            onLoadScenario={handleLoadCloudScenario}
+          />
+        </Suspense>
+      )}
 
-      {/* 30-Second ½-LOR Bias & Stockpile Savings Quick Calculator */}
-      <QuickBiasCalculatorModal
-        open={quickCalcOpen}
-        onClose={() => setQuickCalcOpen(false)}
-        currency={jurisdiction.currency}
-        onOpenFullSolver={() => setActiveModule('cvar')}
-      />
+      {quickCalcOpen && (
+        <Suspense fallback={null}>
+          <QuickBiasCalculatorModal
+            open={quickCalcOpen}
+            onClose={() => setQuickCalcOpen(false)}
+            currency={jurisdiction.currency}
+            onOpenFullSolver={() => navigateModule('cvar')}
+          />
+        </Suspense>
+      )}
 
-      {/* Global Sensitivity, Sobol Tornado, Monte Carlo, Dual-Jurisdiction & 50-Yr Shock Lab */}
-      <StressTestStudioModal
-        open={stressLabOpen}
-        onClose={() => setStressLabOpen(false)}
-        site={coupledSite}
-        jurisdiction={jurisdiction}
-        allJurisdictions={allJurisdictionsList}
-        receipt={runReceipt}
-      />
+      {stressLabOpen && (
+        <Suspense fallback={null}>
+          <StressTestStudioModal
+            open={stressLabOpen}
+            onClose={() => setStressLabOpen(false)}
+            site={coupledSite}
+            jurisdiction={jurisdiction}
+            allJurisdictions={allJurisdictionsList}
+            receipt={runReceipt}
+          />
+        </Suspense>
+      )}
 
-      {/* Bring-Your-Own-Data Custom Site Creator, Groundwater CSV & Rule-Graph Studio */}
-      <CustomDataStudioModal
-        open={customDataOpen}
-        onClose={() => setCustomDataOpen(false)}
-        existingCustomSites={customSites}
-        existingCustomJurisdictions={customJurisdictions}
-        gwOverride={cascadeState.gwSeriesOverride}
-        onSaveCustomSite={handleSaveCustomSite}
-        onSaveCustomJurisdiction={handleSaveCustomJurisdiction}
-        onApplyGwTimeSeries={handleApplyGwTimeSeries}
-      />
+      {customDataOpen && (
+        <Suspense fallback={null}>
+          <CustomDataStudioModal
+            open={customDataOpen}
+            onClose={() => setCustomDataOpen(false)}
+            existingCustomSites={customSites}
+            existingCustomJurisdictions={customJurisdictions}
+            gwOverride={cascadeState.gwSeriesOverride}
+            onSaveCustomSite={handleSaveCustomSite}
+            onSaveCustomJurisdiction={handleSaveCustomJurisdiction}
+            onApplyGwTimeSeries={handleApplyGwTimeSeries}
+          />
+        </Suspense>
+      )}
 
-      {/* Regulatory Audit PDF, Interactive Paper Mode, 6-Slide HTML Deck & Read-Only Permalink */}
-      <OutputPublishModal
-        open={outputModalOpen}
-        onClose={() => setOutputModalOpen(false)}
-        site={coupledSite}
-        jurisdiction={jurisdiction}
-        activeModule={activeModule}
-        presetId={presetId}
-        receipt={runReceipt}
-        cascadeState={cascadeState}
-        cascadeLinks={cascadeLinks}
-        snapshot={activeSnapshot}
-        onJumpToModule={(mod) => setActiveModule(mod)}
-        onEnterReadOnlyPreview={() => {
-          setPersonaMode('executive');
-          setIsReadOnlyView(true);
-        }}
-      />
+      {outputModalOpen && activeSnapshot && (
+        <Suspense fallback={null}>
+          <OutputPublishModal
+            open={outputModalOpen}
+            onClose={() => setOutputModalOpen(false)}
+            site={coupledSite}
+            jurisdiction={jurisdiction}
+            activeModule={activeModule}
+            presetId={presetId}
+            receipt={runReceipt}
+            cascadeState={cascadeState}
+            cascadeLinks={cascadeLinks}
+            snapshot={activeSnapshot}
+            onJumpToModule={navigateModule}
+            onEnterReadOnlyPreview={() => {
+              setPersonaMode('executive');
+              setIsReadOnlyView(true);
+            }}
+          />
+        </Suspense>
+      )}
 
-      {/* Keyboard-Driven Command Palette (Cmd+K / Ctrl+K) */}
-      <CommandPaletteModal
-        open={cmdOpen}
-        onClose={() => setCmdOpen(false)}
-        theme={theme}
-        personaMode={personaMode}
-        cascadeCoupled={cascadeState.coupled}
-        onSelectModule={(mod) => setActiveModule(mod)}
-        onApplyPreset={(pId) => applyNarrativePreset(pId)}
-        onToggleTheme={() => handleToggleTheme()}
-        onTogglePersona={() => handleTogglePersona()}
-        onToggleCascade={() =>
-          setCascadeState((prev) => ({ ...prev, coupled: !prev.coupled }))
-        }
-        onOpenStressLab={() => setStressLabOpen(true)}
-        onOpenCustomData={() => setCustomDataOpen(true)}
-        onOpenOutputPublish={() => setOutputModalOpen(true)}
-        onOpenCloudWorkspaces={() => setCloudDrawerOpen(true)}
-        onOpenQuickCalc={() => setQuickCalcOpen(true)}
-        onOpenWalkthrough={() => setWalkthroughOpen(true)}
-        onOpenVerification={() => openDrawer('verification')}
-        onDownloadOverleafZip={handleQuickOverleafZip}
-      />
+      {cmdOpen && (
+        <Suspense fallback={null}>
+          <CommandPaletteModal
+            open={cmdOpen}
+            onClose={() => setCmdOpen(false)}
+            theme={theme}
+            personaMode={personaMode}
+            cascadeCoupled={cascadeState.coupled}
+            onSelectModule={navigateModule}
+            onApplyPreset={(pId) => applyNarrativePreset(pId)}
+            onToggleTheme={() => handleToggleTheme()}
+            onTogglePersona={() => handleTogglePersona()}
+            onToggleCascade={() =>
+              setCascadeState((prev) => ({ ...prev, coupled: !prev.coupled }))
+            }
+            onOpenStressLab={() => setStressLabOpen(true)}
+            onOpenCustomData={() => setCustomDataOpen(true)}
+            onOpenOutputPublish={() => setOutputModalOpen(true)}
+            onOpenCloudWorkspaces={() => setCloudDrawerOpen(true)}
+            onOpenQuickCalc={() => setQuickCalcOpen(true)}
+            onOpenWalkthrough={() => setWalkthroughOpen(true)}
+            onOpenVerification={() => openDrawer('verification')}
+            onDownloadOverleafZip={handleQuickOverleafZip}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

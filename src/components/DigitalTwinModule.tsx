@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { BenchmarkSite, RegulatoryRuleGraph } from '../data/benchmarks';
 import { DigitalTwinParams, runDigitalTwin, TwinYearPoint } from '../models/digitalTwin';
 import { computeRealOptionsStopping } from '../models/advancedDecisionScience';
@@ -27,7 +27,7 @@ const DEFAULT_PARAMS: DigitalTwinParams = {
   controlDecayHazard: 0.022,
 };
 
-export const DigitalTwinModule: React.FC<DigitalTwinModuleProps> = ({
+export const DigitalTwinModule: React.FC<DigitalTwinModuleProps> = React.memo(({
   site,
   jurisdiction,
   presetOverrides,
@@ -55,9 +55,11 @@ export const DigitalTwinModule: React.FC<DigitalTwinModuleProps> = ({
     }
   }, [presetRevision, presetOverrides]);
 
+  const deferredParams = useDeferredValue(params);
+
   const result = useMemo(
-    () => runDigitalTwin(site, jurisdiction, params),
-    [site, jurisdiction, params]
+    () => runDigitalTwin(site, jurisdiction, deferredParams),
+    [site, jurisdiction, deferredParams]
   );
 
   const realOptions = useMemo(
@@ -65,16 +67,16 @@ export const DigitalTwinModule: React.FC<DigitalTwinModuleProps> = ({
       computeRealOptionsStopping(
         site,
         jurisdiction,
-        params.rainfallDeltaPct,
-        params.pumpingRateM3Day,
-        params.controlDecayHazard
+        deferredParams.rainfallDeltaPct,
+        deferredParams.pumpingRateM3Day,
+        deferredParams.controlDecayHazard
       ),
     [
       site,
       jurisdiction,
-      params.rainfallDeltaPct,
-      params.pumpingRateM3Day,
-      params.controlDecayHazard,
+      deferredParams.rainfallDeltaPct,
+      deferredParams.pumpingRateM3Day,
+      deferredParams.controlDecayHazard,
     ]
   );
 
@@ -801,4 +803,4 @@ export const DigitalTwinModule: React.FC<DigitalTwinModuleProps> = ({
       </div>
     </div>
   );
-};
+});

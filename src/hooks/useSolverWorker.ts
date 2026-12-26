@@ -13,26 +13,32 @@ import {
 } from '../models/novelDecisionEngine';
 import type { SolverWorkerResponse } from '../workers/solverWorker';
 
+let sharedWorker: Worker | null = null;
+function getSharedSolverWorker(): Worker | null {
+  if (typeof Worker === 'undefined') return null;
+  if (!sharedWorker) {
+    sharedWorker = new Worker(new URL('../workers/solverWorker.ts', import.meta.url), {
+      type: 'module',
+    });
+  }
+  return sharedWorker;
+}
+
 export function usePortfolioSolver(
   globalBudgetM: number,
   carbonPricePerTonne: number,
-  equityWeight: number
-): { result: GlobalPortfolioResult; computing: boolean } {
-  const [result, setResult] = useState<GlobalPortfolioResult>(() =>
-    solveGlobalPortfolioAllocation({
-      sites: Object.values(BENCHMARK_SITES),
-      jurisdictions: JURISDICTIONS,
-      globalBudgetM,
-      carbonPricePerTonne,
-      equityWeight,
-    })
-  );
+  equityWeight: number,
+  enabled = true
+): { result: GlobalPortfolioResult | null; computing: boolean } {
+  const [result, setResult] = useState<GlobalPortfolioResult | null>(null);
   const [computing, setComputing] = useState(false);
-  const workerRef = useRef<Worker | null>(null);
   const reqIdRef = useRef(0);
 
   useEffect(() => {
-    if (typeof Worker === 'undefined') {
+    if (!enabled) return;
+
+    const worker = getSharedSolverWorker();
+    if (!worker) {
       setResult(
         solveGlobalPortfolioAllocation({
           sites: Object.values(BENCHMARK_SITES),
@@ -42,15 +48,10 @@ export function usePortfolioSolver(
           equityWeight,
         })
       );
+      setComputing(false);
       return;
     }
 
-    if (!workerRef.current) {
-      workerRef.current = new Worker(new URL('../workers/solverWorker.ts', import.meta.url), {
-        type: 'module',
-      });
-    }
-    const worker = workerRef.current;
     const reqId = ++reqIdRef.current;
     setComputing(true);
 
@@ -70,14 +71,7 @@ export function usePortfolioSolver(
     return () => {
       worker.removeEventListener('message', onMsg);
     };
-  }, [globalBudgetM, carbonPricePerTonne, equityWeight]);
-
-  useEffect(() => {
-    return () => {
-      workerRef.current?.terminate();
-      workerRef.current = null;
-    };
-  }, []);
+  }, [enabled, globalBudgetM, carbonPricePerTonne, equityWeight]);
 
   return { result, computing };
 }
@@ -87,23 +81,18 @@ export function useInverseSolver(
   jurisdiction: RegulatoryRuleGraph,
   targetExceedancePct: number,
   maxLiabilityK: number,
-  maxCarbonTonnes: number
-): { result: InverseDesignResult; computing: boolean } {
-  const [result, setResult] = useState<InverseDesignResult>(() =>
-    solveInverseRemediationDesign({
-      site,
-      jurisdiction,
-      targetExceedancePct,
-      maxLiabilityK,
-      maxCarbonTonnes,
-    })
-  );
+  maxCarbonTonnes: number,
+  enabled = true
+): { result: InverseDesignResult | null; computing: boolean } {
+  const [result, setResult] = useState<InverseDesignResult | null>(null);
   const [computing, setComputing] = useState(false);
-  const workerRef = useRef<Worker | null>(null);
   const reqIdRef = useRef(0);
 
   useEffect(() => {
-    if (typeof Worker === 'undefined') {
+    if (!enabled) return;
+
+    const worker = getSharedSolverWorker();
+    if (!worker) {
       setResult(
         solveInverseRemediationDesign({
           site,
@@ -113,15 +102,10 @@ export function useInverseSolver(
           maxCarbonTonnes,
         })
       );
+      setComputing(false);
       return;
     }
 
-    if (!workerRef.current) {
-      workerRef.current = new Worker(new URL('../workers/solverWorker.ts', import.meta.url), {
-        type: 'module',
-      });
-    }
-    const worker = workerRef.current;
     const reqId = ++reqIdRef.current;
     setComputing(true);
 
@@ -141,14 +125,7 @@ export function useInverseSolver(
     return () => {
       worker.removeEventListener('message', onMsg);
     };
-  }, [site, jurisdiction, targetExceedancePct, maxLiabilityK, maxCarbonTonnes]);
-
-  useEffect(() => {
-    return () => {
-      workerRef.current?.terminate();
-      workerRef.current = null;
-    };
-  }, []);
+  }, [enabled, site, jurisdiction, targetExceedancePct, maxLiabilityK, maxCarbonTonnes]);
 
   return { result, computing };
 }

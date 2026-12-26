@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { BenchmarkSite, RegulatoryRuleGraph } from '../data/benchmarks';
 import {
   buildCanonicalSubLots,
@@ -62,7 +62,7 @@ const DEFAULT_PARAMS: CvarParams = {
   customLots: null,
 };
 
-export const CvarReuseModule: React.FC<CvarReuseModuleProps> = ({
+export const CvarReuseModule: React.FC<CvarReuseModuleProps> = React.memo(({
   site,
   jurisdiction,
   presetOverrides,
@@ -105,9 +105,13 @@ export const CvarReuseModule: React.FC<CvarReuseModuleProps> = ({
     }
   }, [presetRevision, presetOverrides]);
 
+  const deferredParams = useDeferredValue(params);
+  const deferredSampleUnitCost = useDeferredValue(sampleUnitCost);
+  const deferredCopulaRho = useDeferredValue(copulaRho);
+
   const result = useMemo(
-    () => solveCvarReuse(site, jurisdiction, params),
-    [site, jurisdiction, params]
+    () => solveCvarReuse(site, jurisdiction, deferredParams),
+    [site, jurisdiction, deferredParams]
   );
 
   useEffect(() => {
@@ -130,13 +134,13 @@ export const CvarReuseModule: React.FC<CvarReuseModuleProps> = ({
   ]);
 
   const evsiResult = useMemo(
-    () => computeEvsiAnalysis(result, params.riskAversionGamma, sampleUnitCost),
-    [result, params.riskAversionGamma, sampleUnitCost]
+    () => computeEvsiAnalysis(result, deferredParams.riskAversionGamma, deferredSampleUnitCost),
+    [result, deferredParams.riskAversionGamma, deferredSampleUnitCost]
   );
 
   const copulaResult = useMemo(
-    () => computePfasCopulaMixture(result, jurisdiction, copulaRho),
-    [result, jurisdiction, copulaRho]
+    () => computePfasCopulaMixture(result, jurisdiction, deferredCopulaRho),
+    [result, jurisdiction, deferredCopulaRho]
   );
 
   // Smooth cubic-out animation state for operating point along the Pareto frontier when gamma changes
@@ -1970,4 +1974,4 @@ export const CvarReuseModule: React.FC<CvarReuseModuleProps> = ({
       </div>
     </div>
   );
-};
+});

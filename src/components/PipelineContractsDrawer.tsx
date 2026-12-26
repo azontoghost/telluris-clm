@@ -66,6 +66,7 @@ export const PipelineContractsDrawer: React.FC<PipelineContractsDrawerProps> = (
   }, [open, initialTab]);
 
   const kitArtifacts = useMemo(() => {
+    if (!open) return null;
     const cvar = solveCvarReuse(site, jurisdiction, {
       volumeScale: 1.0,
       riskAversionGamma: 0.6,
@@ -118,9 +119,9 @@ export const PipelineContractsDrawer: React.FC<PipelineContractsDrawerProps> = (
       },
     });
     return { cvar, evsi, verification, eco, twin, bibtex, memoHtml };
-  }, [site, jurisdiction, receipt]);
+  }, [open, site, jurisdiction, receipt]);
 
-  if (!open) return null;
+  if (!open || !kitArtifacts) return null;
 
   const activeContract =
     PARQUET_CONTRACTS.find((c) => c.artifact === selectedArtifact) ?? PARQUET_CONTRACTS[0];

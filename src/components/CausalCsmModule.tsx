@@ -26,7 +26,7 @@ const DEFAULT_EVENTS: CsmEventState = {
   extractionPermitGranted: false,
 };
 
-export const CausalCsmModule: React.FC<CausalCsmModuleProps> = ({
+export const CausalCsmModule: React.FC<CausalCsmModuleProps> = React.memo(({
   site,
   jurisdiction,
   presetOverrides,
@@ -610,4 +610,4 @@ export const CausalCsmModule: React.FC<CausalCsmModuleProps> = ({
       </div>
     </div>
   );
-};
+});

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useDeferredValue, useMemo, useState, useTransition } from 'react';
 import {
   BENCHMARK_SITES,
   BenchmarkSite,
@@ -36,7 +36,7 @@ interface FrontierLabModuleProps {
 
 type FrontierTab = 'conformal' | 'portfolio' | 'inverse';
 
-export const FrontierLabModule: React.FC<FrontierLabModuleProps> = ({
+export const FrontierLabModule: React.FC<FrontierLabModuleProps> = React.memo(({
   site,
   jurisdiction,
   receipt,
@@ -45,16 +45,35 @@ export const FrontierLabModule: React.FC<FrontierLabModuleProps> = ({
   onApplyInverseDesign,
 }) => {
   const [activeTab, setActiveTab] = useState<FrontierTab>('conformal');
+  const [pendingTab, setPendingTab] = useState<FrontierTab | null>(null);
+  const [, startTabTransition] = useTransition();
+
+  const selectTab = (next: FrontierTab) => {
+    setPendingTab(next);
+    startTabTransition(() => {
+      setActiveTab(next);
+      setPendingTab(null);
+    });
+  };
+  const displayedTab = pendingTab ?? activeTab;
 
   // Conformal Certification controls
   const [targetCoveragePct, setTargetCoveragePct] = useState<number>(95);
   const [heavyTailDf, setHeavyTailDf] = useState<number>(4.0);
   const [censoringPct, setCensoringPct] = useState<number>(45);
 
+  const dTargetCoveragePct = useDeferredValue(targetCoveragePct);
+  const dHeavyTailDf = useDeferredValue(heavyTailDf);
+  const dCensoringPct = useDeferredValue(censoringPct);
+
   // Global Portfolio controls
   const [globalBudgetM, setGlobalBudgetM] = useState<number>(0.85);
   const [carbonPrice, setCarbonPrice] = useState<number>(85);
   const [equityWeight, setEquityWeight] = useState<number>(0.65);
+
+  const dGlobalBudgetM = useDeferredValue(globalBudgetM);
+  const dCarbonPrice = useDeferredValue(carbonPrice);
+  const dEquityWeight = useDeferredValue(equityWeight);
 
   // Inverse-Design controls
   const [targetExceedancePct, setTargetExceedancePct] = useState<number>(15);
@@ -62,33 +81,39 @@ export const FrontierLabModule: React.FC<FrontierLabModuleProps> = ({
   const [maxCarbonTonnes, setMaxCarbonTonnes] = useState<number>(28);
   const [appliedBanner, setAppliedBanner] = useState<string | null>(null);
 
-  const conformal = useMemo(
-    () =>
-      computeConformalComplianceBounds({
-        site,
-        jurisdiction,
-        alpha: 1 - targetCoveragePct / 100,
-        censoringFraction: censoringPct / 100,
-        heavyTailDf,
-      }),
-    [site, jurisdiction, targetCoveragePct, censoringPct, heavyTailDf]
-  );
+  const dTargetExceedancePct = useDeferredValue(targetExceedancePct);
+  const dMaxLiabilityK = useDeferredValue(maxLiabilityK);
+  const dMaxCarbonTonnes = useDeferredValue(maxCarbonTonnes);
+
+  const conformal = useMemo(() => {
+    if (activeTab !== 'conformal') return null;
+    return computeConformalComplianceBounds({
+      site,
+      jurisdiction,
+      alpha: 1 - dTargetCoveragePct / 100,
+      censoringFraction: dCensoringPct / 100,
+      heavyTailDf: dHeavyTailDf,
+    });
+  }, [activeTab, site, jurisdiction, dTargetCoveragePct, dCensoringPct, dHeavyTailDf]);
 
   const { result: portfolio, computing: portfolioComputing } = usePortfolioSolver(
-    globalBudgetM,
-    carbonPrice,
-    equityWeight
+    dGlobalBudgetM,
+    dCarbonPrice,
+    dEquityWeight,
+    activeTab === 'portfolio'
   );
 
   const { result: inverse, computing: inverseComputing } = useInverseSolver(
     site,
     jurisdiction,
-    targetExceedancePct,
-    maxLiabilityK,
-    maxCarbonTonnes
+    dTargetExceedancePct,
+    dMaxLiabilityK,
+    dMaxCarbonTonnes,
+    activeTab === 'inverse'
   );
 
   const handleApplyDesign = () => {
+    if (!inverse) return;
     if (onApplyInverseDesign) {
       onApplyInverseDesign(inverse);
     }
@@ -128,16 +153,16 @@ export const FrontierLabModule: React.FC<FrontierLabModuleProps> = ({
               ] as const
             ).map((tab) => {
               const Icon = tab.icon;
-              const active = activeTab === tab.id;
+              const active = displayedTab === tab.id;
               return (
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded transition-colors ${
+                  onClick={() => selectTab(tab.id)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded ${
                     active
                       ? 'bg-[#b91c1c] text-white shadow-sm'
-                      : 'text-[#524d46] dark:text-[#a8a298] hover:text-[#18181b] dark:hover:text-white'
+                      : 'text-[#524d46] dark:text-[#a8a298] hover:text-[#18181b] dark:hover:text-white hover:bg-[#e8e3dc]/70 dark:hover:bg-[#242424]'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5" />
@@ -150,7 +175,7 @@ export const FrontierLabModule: React.FC<FrontierLabModuleProps> = ({
       </section>
 
       {/* SUB-VIEW 1: SPLIT-CONFORMAL CERTIFICATION */}
-      {activeTab === 'conformal' && (
+      {activeTab === 'conformal' && conformal && (
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
           <div className="xl:col-span-4 space-y-4">
             <div className="rounded-lg border border-[#cfc8bc] dark:border-[#262626] bg-[#f8f5ef] dark:bg-[#141414] p-4 space-y-4">
@@ -383,7 +408,12 @@ export const FrontierLabModule: React.FC<FrontierLabModuleProps> = ({
       )}
 
       {/* SUB-VIEW 2: GLOBAL MULTI-SITE PORTFOLIO OPTIMIZER */}
-      {activeTab === 'portfolio' && (
+      {activeTab === 'portfolio' && !portfolio && (
+        <div className="rounded-lg border border-[#cfc8bc] dark:border-[#262626] bg-[#f8f5ef] dark:bg-[#141414] p-8 text-center text-xs font-mono text-[#645f57] dark:text-[#9c968d]">
+          Computing multi-site knapsack portfolio in background worker…
+        </div>
+      )}
+      {activeTab === 'portfolio' && portfolio && (
         <div className="space-y-6">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <div className="lg:col-span-4 rounded-lg border border-[#cfc8bc] dark:border-[#262626] bg-[#f8f5ef] dark:bg-[#141414] p-4 space-y-4">
@@ -598,7 +628,12 @@ export const FrontierLabModule: React.FC<FrontierLabModuleProps> = ({
       )}
 
       {/* SUB-VIEW 3: INVERSE-DESIGN SOLVER */}
-      {activeTab === 'inverse' && (
+      {activeTab === 'inverse' && !inverse && (
+        <div className="rounded-lg border border-[#cfc8bc] dark:border-[#262626] bg-[#f8f5ef] dark:bg-[#141414] p-8 text-center text-xs font-mono text-[#645f57] dark:text-[#9c968d]">
+          Solving inverse engineering vector in background worker…
+        </div>
+      )}
+      {activeTab === 'inverse' && inverse && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <div className="lg:col-span-5 rounded-lg border border-[#cfc8bc] dark:border-[#262626] bg-[#f8f5ef] dark:bg-[#141414] p-5 space-y-4">
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#524d46] dark:text-[#a8a298]">
@@ -764,4 +799,4 @@ export const FrontierLabModule: React.FC<FrontierLabModuleProps> = ({
       )}
     </div>
   );
-};
+});

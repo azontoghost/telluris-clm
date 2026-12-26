@@ -37,7 +37,7 @@ const SYMBOL_GLOSSARY: SymbolGloss[] = [
  * Publication-grade KaTeX LaTeX renderer supporting both inline math and
  * numbered display equations with one-click LaTeX copy and interactive notation glossary.
  */
-export const MathEquation: React.FC<MathEquationProps> = ({
+export const MathEquation: React.FC<MathEquationProps> = React.memo(({
   latex,
   displayMode = false,
   equationNumber,
@@ -156,4 +156,4 @@ export const MathEquation: React.FC<MathEquationProps> = ({
       )}
     </div>
   );
-};
+});

@@ -25,6 +25,7 @@ export const QuickBiasCalculatorModal: React.FC<QuickBiasCalculatorModalProps> =
   const [copied, setCopied] = useState(false);
 
   const analysis = useMemo(() => {
+    if (!open) return null;
     const tokens = rawInput
       .split(/[\n,;]+/)
       .map((t) => t.trim())
@@ -65,7 +66,7 @@ export const QuickBiasCalculatorModal: React.FC<QuickBiasCalculatorModalProps> =
       reuseTotal,
       potentialSavings,
     };
-  }, [rawInput, volumeM3, reuseCap, reuseCost, landfillCost]);
+  }, [open, rawInput, volumeM3, reuseCap, reuseCost, landfillCost]);
 
   if (!open) return null;
 

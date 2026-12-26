@@ -206,7 +206,7 @@ const GRATICULE_GEO = geoGraticule10();
 const MAP_W = 960;
 const MAP_H = 468;
 
-export const EqualEarthAtlas: React.FC<EqualEarthAtlasProps> = ({
+export const EqualEarthAtlas: React.FC<EqualEarthAtlasProps> = React.memo(({
   activeSite,
   activeJurisdiction,
   allSites,
@@ -1090,4 +1090,4 @@ export const EqualEarthAtlas: React.FC<EqualEarthAtlasProps> = ({
       </div>
     </div>
   );
-};
+});

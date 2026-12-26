@@ -23,6 +23,51 @@
     font-family: var(--font-display);
     text-wrap: balance;
   }
+
+  /* Precision tactile button responsiveness across all modules */
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    transition-property: transform, background-color, border-color, color, opacity, box-shadow;
+    transition-duration: 90ms;
+    transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  button:not(:disabled):active,
+  [role="button"]:not([aria-disabled="true"]):active {
+    transform: scale(0.975);
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  select:focus-visible {
+    outline: 2px solid #dc2626;
+    outline-offset: 2px;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+}
+
+@keyframes telluris-progress {
+  0% {
+    transform: translateX(-100%) scaleX(0.35);
+  }
+  50% {
+    transform: translateX(20%) scaleX(0.65);
+  }
+  100% {
+    transform: translateX(120%) scaleX(0.35);
+  }
+}
+
+.telluris-loading-bar {
+  animation: telluris-progress 0.9s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  will-change: transform;
 }
 
 .tabular-nums {

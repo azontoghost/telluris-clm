@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { BenchmarkSite, RegulatoryRuleGraph } from '../data/benchmarks';
 import { PrbBarrier, solveSpatialSpde, SpdeLayerMode, SpdeParams } from '../models/spdeKriging';
 import { MathEquation } from './MathEquation';
@@ -76,7 +76,7 @@ function sampleMonographRamp(t: number, mode: SpdeLayerMode): [number, number, n
   ];
 }
 
-export const SpatialSpdeModule: React.FC<SpatialSpdeModuleProps> = ({
+export const SpatialSpdeModule: React.FC<SpatialSpdeModuleProps> = React.memo(({
   site,
   jurisdiction,
   receipt,
@@ -135,9 +135,11 @@ export const SpatialSpdeModule: React.FC<SpatialSpdeModuleProps> = ({
     return () => window.clearInterval(timer);
   }, [isPlaying]);
 
+  const deferredParams = useDeferredValue(params);
+
   const result = useMemo(
-    () => solveSpatialSpde(site, jurisdiction, params),
-    [site, jurisdiction, params]
+    () => solveSpatialSpde(site, jurisdiction, deferredParams),
+    [site, jurisdiction, deferredParams]
   );
 
   useEffect(() => {
@@ -1252,4 +1254,4 @@ export const SpatialSpdeModule: React.FC<SpatialSpdeModuleProps> = ({
       </div>
     </div>
   );
-};
+});

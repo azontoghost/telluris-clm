@@ -206,6 +206,18 @@ const GRATICULE_GEO = geoGraticule10();
 const MAP_W = 960;
 const MAP_H = 468;
 
+const _atlasRowCache = new Map<
+  string,
+  {
+    optCost: number;
+    cvar95: number;
+    savingsPct: number;
+    reuseSharePct: number;
+    medianArrivalYr: number | null;
+    postAtt: number;
+  }
+>();
+
 export const EqualEarthAtlas: React.FC<EqualEarthAtlasProps> = React.memo(({
   activeSite,
   activeJurisdiction,
@@ -270,51 +282,68 @@ export const EqualEarthAtlas: React.FC<EqualEarthAtlasProps> = React.memo(({
 
   void pathGen;
 
-  // Evaluate all built-in + custom benchmark sites across all 6 inhabited continents
-  const portfolioRows = useMemo(() => {
+  // Cache heavy site+rule solver evaluations so projection toggles and repeat visits are 0ms instant
+  const portfolioBaseRows = useMemo(() => {
     return effectiveSiteList.map((s) => {
       const ruleGraph =
         evalMode === 'native_rule'
           ? jurLookup[s.defaultJurisdiction] ?? activeJurisdiction
           : activeJurisdiction;
-      const cvar = solveCvarReuse(s, ruleGraph, {
-        riskAversionGamma: 1.0,
-        alpha: 0.95,
-        lorMultiplier: 1.0,
-        reuseBlendCap: 5.0,
-        encapBlendCap: 15.0,
-        enforceBlendingCaps: !ruleGraph.blendingPermitted,
-        allowL3Reuse: false,
-        volumeScale: s.groundTruth.stockpileVolumeM3 / 300,
-        wassersteinRadius: 0.15,
-      });
-      const twin = runDigitalTwin(s, ruleGraph, {
-        rainfallDeltaPct: 0.0,
-        pumpingRateM3Day: 60,
-        remediationCutoffYr: 15,
-        controlDecayHazard: 0.02,
-      });
-      const econ = runEconometricsModel(s, ruleGraph, {
-        censoringFraction: s.id === 'site_cape_fear_pfas' ? 0.55 : 0.42,
-        selectionBiasRho: 0.45,
-        instrumentStrengthF: 24,
-        showGroundTruth: true,
-      });
-      const tobitSummary = econ.summaries.find((sm) => sm.id === 'tobit_cf') ?? econ.summaries[0];
+      const cacheKey = `${s.id}::${ruleGraph.id}::${s.groundTruth.stockpileVolumeM3}`;
+      let cached = _atlasRowCache.get(cacheKey);
+      if (!cached) {
+        const cvar = solveCvarReuse(s, ruleGraph, {
+          riskAversionGamma: 1.0,
+          alpha: 0.95,
+          lorMultiplier: 1.0,
+          reuseBlendCap: 5.0,
+          encapBlendCap: 15.0,
+          enforceBlendingCaps: !ruleGraph.blendingPermitted,
+          allowL3Reuse: false,
+          volumeScale: s.groundTruth.stockpileVolumeM3 / 300,
+          wassersteinRadius: 0.15,
+        });
+        const twin = runDigitalTwin(s, ruleGraph, {
+          rainfallDeltaPct: 0.0,
+          pumpingRateM3Day: 60,
+          remediationCutoffYr: 15,
+          controlDecayHazard: 0.02,
+        });
+        const econ = runEconometricsModel(s, ruleGraph, {
+          censoringFraction: s.id === 'site_cape_fear_pfas' ? 0.55 : 0.42,
+          selectionBiasRho: 0.45,
+          instrumentStrengthF: 24,
+          showGroundTruth: true,
+        });
+        const tobitSummary = econ.summaries.find((sm) => sm.id === 'tobit_cf') ?? econ.summaries[0];
+        cached = {
+          optCost: cvar.currentNode.directCostAud,
+          cvar95: cvar.currentNode.cvarAud,
+          savingsPct: cvar.savingsPct,
+          reuseSharePct:
+            (cvar.currentNode.volReuseM3 / Math.max(1, cvar.totalVolumeM3)) * 100,
+          medianArrivalYr: twin.medianArrivalYr,
+          postAtt: tobitSummary ? tobitSummary.postAtt : s.groundTruth.truePostSmnAtt,
+        };
+        if (_atlasRowCache.size > 160) _atlasRowCache.clear();
+        _atlasRowCache.set(cacheKey, cached);
+      }
       return {
         site: s,
         ruleGraph,
-        optCost: cvar.currentNode.directCostAud,
-        cvar95: cvar.currentNode.cvarAud,
-        savingsPct: cvar.savingsPct,
-        reuseSharePct:
-          (cvar.currentNode.volReuseM3 / Math.max(1, cvar.totalVolumeM3)) * 100,
-        medianArrivalYr: twin.medianArrivalYr,
-        postAtt: tobitSummary ? tobitSummary.postAtt : s.groundTruth.truePostSmnAtt,
-        projectedXY: projection([s.lon, s.lat]) as [number, number] | null,
+        ...cached,
       };
     });
-  }, [effectiveSiteList, jurLookup, activeJurisdiction, evalMode, projection]);
+  }, [effectiveSiteList, jurLookup, activeJurisdiction, evalMode]);
+
+  const portfolioRows = useMemo(
+    () =>
+      portfolioBaseRows.map((row) => ({
+        ...row,
+        projectedXY: projection([row.site.lon, row.site.lat]) as [number, number] | null,
+      })),
+    [portfolioBaseRows, projection]
+  );
 
   const filteredRows = useMemo(
     () =>

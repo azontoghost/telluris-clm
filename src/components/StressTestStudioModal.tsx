@@ -3,9 +3,9 @@ import type { BenchmarkSite, RegulatoryRuleGraph } from '../data/benchmarks';
 import {
   runDualJurisdictionComparison,
   runShockTimelineSimulation,
-  runSobolTornadoAndMonteCarlo,
   type TimelineShockConfig,
 } from '../models/sensitivityStress';
+import { useStressWorker } from '../hooks/useSolverWorker';
 import { EditorialFigure, PUB_COLORS } from './EditorialFigure';
 import { Activity, ArrowLeftRight, BarChart3, Clock, X } from 'lucide-react';
 
@@ -46,9 +46,10 @@ export const StressTestStudioModal: React.FC<StressTestStudioModalProps> = ({
     prbRefreshEnabled: false,
   });
 
-  const stressResult = useMemo(
-    () => (open ? runSobolTornadoAndMonteCarlo(site, jurisdiction) : null),
-    [open, site, jurisdiction]
+  const { result: stressResult, computing: stressComputing } = useStressWorker(
+    site,
+    jurisdiction,
+    open && tab === 'tornado_mc'
   );
 
   const jurA = useMemo(
@@ -94,6 +95,11 @@ export const StressTestStudioModal: React.FC<StressTestStudioModalProps> = ({
             </div>
             <h2 className="text-lg font-serif font-bold text-[#18181b] dark:text-[#f3f1ec]">
               Sobol Tornado, Monte Carlo, Dual-Jurisdiction &amp; Shock Timeline
+              {stressComputing && (
+                <span className="ml-2 text-xs font-mono font-normal text-[#0f766e] dark:text-[#34d399]">
+                  (Worker solving…)
+                </span>
+              )}
             </h2>
           </div>
           <button

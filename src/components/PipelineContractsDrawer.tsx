@@ -16,6 +16,7 @@ import {
 } from '../models/advancedDecisionScience';
 import { buildBibtexCitation, buildDecisionMemorandumHtml } from '../utils/reproducibility';
 import { downloadOverleafStarterZip } from '../utils/overleafZipKit';
+import { runLiveParityAndExternalValidation } from '../utils/parityVerifier';
 import {
   Archive,
   Check,
@@ -32,6 +33,7 @@ import {
 export type DrawerTab =
   | 'manuscript'
   | 'verification'
+  | 'parity'
   | 'contracts'
   | 'makefile'
   | 'polyglot'
@@ -118,7 +120,8 @@ export const PipelineContractsDrawer: React.FC<PipelineContractsDrawerProps> = (
         nextReviewRisk: twin.nextReviewRiskScore,
       },
     });
-    return { cvar, evsi, verification, eco, twin, bibtex, memoHtml };
+    const parityRows = runLiveParityAndExternalValidation();
+    return { cvar, evsi, verification, eco, twin, bibtex, memoHtml, parityRows };
   }, [open, site, jurisdiction, receipt]);
 
   if (!open || !kitArtifacts) return null;
@@ -212,6 +215,25 @@ export const PipelineContractsDrawer: React.FC<PipelineContractsDrawerProps> = (
   };
 
   const passedInvariants = kitArtifacts.verification.filter((v) => v.passed).length;
+  const passedParity = kitArtifacts.parityRows.filter((p) => p.passed).length;
+
+  const handleDownloadParityJson = () => {
+    const payload = {
+      platform: 'Telluris CLM',
+      receipt,
+      verifiedAtIso: new Date().toISOString(),
+      passed: passedParity,
+      total: kitArtifacts.parityRows.length,
+      checks: kitArtifacts.parityRows,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `telluris_parity_validation_${site.code.toLowerCase()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   return (
     <div
@@ -266,6 +288,7 @@ export const PipelineContractsDrawer: React.FC<PipelineContractsDrawerProps> = (
             [
               ['manuscript', 'Export Kit & Templates'],
               ['verification', `Verification Suite (${passedInvariants}/${kitArtifacts.verification.length})`],
+              ['parity', `Cross-Lang Parity (${passedParity}/${kitArtifacts.parityRows.length})`],
               ['contracts', 'Parquet Contracts (8)'],
               ['makefile', 'Makefile DAG'],
               ['polyglot', 'Python / R / Stata / pytest'],
@@ -289,6 +312,79 @@ export const PipelineContractsDrawer: React.FC<PipelineContractsDrawerProps> = (
 
         {/* Drawer Body */}
         <div className="flex-1 overflow-y-auto p-6">
+          {tab === 'parity' && (
+            <div className="space-y-5">
+              <div className="p-4 rounded-md border border-[#cfc8bc] dark:border-[#2b2b2b] bg-[#f8f5ef] dark:bg-[#1a1a1a] flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-[#0f766e] dark:text-[#34d399] flex items-center gap-1.5">
+                    <ShieldCheck className="w-4 h-4" />
+                    Cross-Language Numerical Parity &amp; External Validation ({passedParity}/{kitArtifacts.parityRows.length})
+                  </div>
+                  <p className="text-xs text-[#524d46] dark:text-[#a8a298] mt-1">
+                    Verified live in-browser against <code className="font-mono">benchmarks/parity_vectors.json</code> (TS · Python · R · Rust/WASM) and published Helsel NADA2 / US EPA Superfund references.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleDownloadParityJson}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white bg-[#0f766e] hover:bg-[#0d5f59] rounded shrink-0"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Parity Report (.json)
+                </button>
+              </div>
+
+              <div className="border border-[#cfc8bc] dark:border-[#2a2a2a] rounded overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead className="bg-[#ece7de] dark:bg-[#1b1b1b] text-[#524d46] dark:text-[#a8a298] border-b border-[#cfc8bc] dark:border-[#2a2a2a]">
+                    <tr>
+                      <th className="px-3 py-2">ID</th>
+                      <th className="px-3 py-2">Benchmark / Reference</th>
+                      <th className="px-3 py-2">Expected</th>
+                      <th className="px-3 py-2">Computed Live</th>
+                      <th className="px-3 py-2 text-right">|Residual|</th>
+                      <th className="px-3 py-2 text-right">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#e0d9ce] dark:divide-[#262626] bg-white dark:bg-[#161616]">
+                    {kitArtifacts.parityRows.map((row) => (
+                      <tr key={row.id}>
+                        <td className="px-3 py-2.5 font-mono font-semibold text-[#b91c1c] dark:text-[#f87171]">
+                          {row.id}
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <div className="font-medium text-[#18181b] dark:text-[#f3f1ec]">
+                            {row.name}
+                          </div>
+                          <div className="text-[11px] text-[#645f57] dark:text-[#9c968d]">
+                            {row.suite} · {row.referenceSource}
+                          </div>
+                        </td>
+                        <td className="px-3 py-2.5 font-mono text-[11px]">{row.expected}</td>
+                        <td className="px-3 py-2.5 font-mono text-[11px] text-[#1d4e89] dark:text-[#60a5fa]">
+                          {row.computed}
+                        </td>
+                        <td className="px-3 py-2.5 text-right font-mono tabular-nums text-[11px]">
+                          {row.absResidual.toExponential(1)}
+                        </td>
+                        <td className="px-3 py-2.5 text-right font-mono text-[11px]">
+                          {row.passed ? (
+                            <span className="inline-flex items-center gap-1 text-[#0f766e] dark:text-[#34d399] font-semibold">
+                              <CheckCircle2 className="w-3.5 h-3.5" /> PASS
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-[#b91c1c] font-semibold">
+                              <XCircle className="w-3.5 h-3.5" /> FAIL
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
           {tab === 'verification' && (
             <div className="space-y-5">
               <div className="p-4 rounded-md border border-[#cfc8bc] dark:border-[#2b2b2b] bg-[#f8f5ef] dark:bg-[#1a1a1a] flex flex-wrap items-center justify-between gap-3">

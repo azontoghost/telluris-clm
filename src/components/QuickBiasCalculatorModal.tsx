@@ -1,11 +1,14 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { fitTobitLognormalPosterior } from '../models/cvarReuse';
-import { ArrowRight, Calculator, Check, Copy, RotateCcw, X } from 'lucide-react';
+import { downloadBiasScorecardPng } from '../utils/scorecardExport';
+import { computeRunReceipt } from '../utils/reproducibility';
+import { ArrowRight, Calculator, Check, Copy, ImageDown, Link2, RotateCcw, X } from 'lucide-react';
 
 interface QuickBiasCalculatorModalProps {
   open: boolean;
   onClose: () => void;
   currency: string;
+  initialReadings?: string | null;
   onOpenFullSolver: () => void;
 }
 
@@ -15,14 +18,22 @@ export const QuickBiasCalculatorModal: React.FC<QuickBiasCalculatorModalProps> =
   open,
   onClose,
   currency,
+  initialReadings = null,
   onOpenFullSolver,
 }) => {
-  const [rawInput, setRawInput] = useState(DEFAULT_READINGS);
+  const [rawInput, setRawInput] = useState(initialReadings || DEFAULT_READINGS);
   const [volumeM3, setVolumeM3] = useState(300);
   const [reuseCap, setReuseCap] = useState(5.0);
   const [reuseCost, setReuseCost] = useState(55);
   const [landfillCost, setLandfillCost] = useState(175);
   const [copied, setCopied] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  useEffect(() => {
+    if (initialReadings) {
+      setRawInput(initialReadings);
+    }
+  }, [initialReadings]);
 
   const analysis = useMemo(() => {
     if (!open) return null;
@@ -70,6 +81,14 @@ export const QuickBiasCalculatorModal: React.FC<QuickBiasCalculatorModalProps> =
 
   if (!open) return null;
 
+  const auditReceipt = computeRunReceipt({
+    rawInput,
+    volumeM3,
+    reuseCap,
+    reuseCost,
+    landfillCost,
+  });
+
   const handleCopySummary = () => {
     if (!analysis) return;
     const text = `Telluris CLM Quick ½-LOR Bias Diagnostic | n=${analysis.post.nObs} (${(
@@ -82,10 +101,42 @@ export const QuickBiasCalculatorModal: React.FC<QuickBiasCalculatorModalProps> =
       1
     )}% distortion) | Upper p95: ${analysis.post.p95.toFixed(
       2
-    )} µg/kg | Est. Reuse Savings (${volumeM3} m³): ${analysis.potentialSavings.toLocaleString()} ${currency}`;
+    )} µg/kg | Est. Reuse Savings (${volumeM3} m³): ${analysis.potentialSavings.toLocaleString()} ${currency} | Receipt: ${auditReceipt}`;
     navigator.clipboard?.writeText(text);
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1800);
+  };
+
+  const handleDownloadScorecard = () => {
+    if (!analysis) return;
+    downloadBiasScorecardPng({
+      nObs: analysis.post.nObs,
+      nCensored: analysis.post.nCensored,
+      censoringRate: analysis.post.censoringRate,
+      tobitMean: analysis.post.posteriorMean,
+      naiveHalfLorMean: analysis.post.naiveHalfLorMean,
+      p95: analysis.post.p95,
+      biasPct: analysis.biasPct,
+      reuseCap,
+      volumeM3,
+      potentialSavings: analysis.potentialSavings,
+      currency,
+      reuseEligible: analysis.reuseEligibleTobit,
+      receipt: auditReceipt,
+    });
+  };
+
+  const handleCopyAuditPermalink = () => {
+    if (typeof window === 'undefined') return;
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('audit', encodeURIComponent(rawInput.trim()));
+      navigator.clipboard?.writeText(url.toString());
+      setCopiedLink(true);
+      window.setTimeout(() => setCopiedLink(false), 1800);
+    } catch {
+      // Ignore URL serialization errors
+    }
   };
 
   return (
@@ -283,27 +334,51 @@ export const QuickBiasCalculatorModal: React.FC<QuickBiasCalculatorModalProps> =
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-3.5 border-t border-[#cfc8bc] dark:border-[#2a2a2a] bg-[#ece7de] dark:bg-[#111111] flex flex-wrap items-center justify-between gap-3">
-          <button
-            type="button"
-            onClick={handleCopySummary}
-            disabled={!analysis}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#f8f5ef] dark:bg-[#1f1f1f] border border-[#cfc8bc] dark:border-[#333333] rounded hover:border-[#b91c1c] disabled:opacity-40 transition-colors"
-          >
-            {copied ? (
-              <Check className="w-3.5 h-3.5 text-[#0f766e] dark:text-[#34d399]" />
-            ) : (
-              <Copy className="w-3.5 h-3.5" />
-            )}
-            {copied ? 'Summary Copied' : 'Copy Diagnostic Summary'}
-          </button>
+        <div className="px-6 py-3.5 border-t border-[#cfc8bc] dark:border-[#2a2a2a] bg-[#ece7de] dark:bg-[#111111] flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleDownloadScorecard}
+              disabled={!analysis}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-[#1d4e89] hover:bg-[#163d6b] rounded disabled:opacity-40"
+            >
+              <ImageDown className="w-3.5 h-3.5" />
+              Publication Card (PNG)
+            </button>
+            <button
+              type="button"
+              onClick={handleCopyAuditPermalink}
+              disabled={!analysis}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#f8f5ef] dark:bg-[#1f1f1f] border border-[#cfc8bc] dark:border-[#333333] rounded hover:border-[#b91c1c] disabled:opacity-40"
+            >
+              {copiedLink ? (
+                <Check className="w-3.5 h-3.5 text-[#0f766e] dark:text-[#34d399]" />
+              ) : (
+                <Link2 className="w-3.5 h-3.5" />
+              )}
+              {copiedLink ? 'Audit Link Copied' : 'Share Link'}
+            </button>
+            <button
+              type="button"
+              onClick={handleCopySummary}
+              disabled={!analysis}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#f8f5ef] dark:bg-[#1f1f1f] border border-[#cfc8bc] dark:border-[#333333] rounded hover:border-[#b91c1c] disabled:opacity-40"
+            >
+              {copied ? (
+                <Check className="w-3.5 h-3.5 text-[#0f766e] dark:text-[#34d399]" />
+              ) : (
+                <Copy className="w-3.5 h-3.5" />
+              )}
+              {copied ? 'Copied' : 'Copy Text'}
+            </button>
+          </div>
           <button
             type="button"
             onClick={() => {
               onClose();
               onOpenFullSolver();
             }}
-            className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-medium text-white bg-[#b91c1c] hover:bg-[#991b1b] dark:bg-[#dc2626] dark:hover:bg-[#b91c1c] rounded transition-colors"
+            className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-medium text-white bg-[#b91c1c] hover:bg-[#991b1b] dark:bg-[#dc2626] dark:hover:bg-[#b91c1c] rounded"
           >
             Open Full DRO-CVaR Solver
             <ArrowRight className="w-3.5 h-3.5" />

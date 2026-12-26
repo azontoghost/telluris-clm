@@ -10,6 +10,8 @@ export interface DigitalTwinParams {
   remediationCutoffYr: number;
   /** Annual institutional-control decay hazard h_I: 0.005 to 0.06 yr^-1 */
   controlDecayHazard: number;
+  /** Annual regulatory MCL tightening / ratcheting rate (0 to 0.08 yr^-1, e.g. EPA PFAS tightening) */
+  mclRatchetRatePctYr?: number;
 }
 
 export interface TwinYearPoint {
@@ -18,6 +20,7 @@ export interface TwinYearPoint {
   scenarioP10: number;
   scenarioP50: number;
   scenarioP90: number;
+  effectiveCriterion: number;
   checkpointVal: number | null;
   arrivalPdf: number;
   arrivalCdf: number;
@@ -85,6 +88,7 @@ export function runDigitalTwin(
   jurisdiction: RegulatoryRuleGraph,
   params: DigitalTwinParams
 ): DigitalTwinResult {
+  const ratchetRate = Math.max(0, Math.min(0.08, params.mclRatchetRatePctYr ?? 0));
   const criterion = site.baseGwCriterion * jurisdiction.gwThresholdMultiplier;
   const reviewCycle = jurisdiction.reviewHorizonYears;
   const checkpoints = new Set([5, 15, 30, 45]);
@@ -98,14 +102,16 @@ export function runDigitalTwin(
     Math.min(1, params.remediationCutoffYr / 35) * Math.min(0.62, (params.pumpingRateM3Day / 250) * 0.62);
   const effectiveV = Math.max(4, baseV * rechargeBoost * (1 - avgCapture * 0.38));
 
-  // Scale arrival time against site's calibrated baseline median arrival year
+  // Scale arrival time against site's calibrated baseline median arrival year + MCL ratchet acceleration
   const baselineMedian = site.groundTruth.medianArrivalYrBaseline;
   const critRatio = Math.pow(jurisdiction.gwThresholdMultiplier, 0.38);
+  const ratchetAccel = Math.exp(-3.4 * ratchetRate);
   const arrivalMu =
     baselineMedian *
     (baseV / effectiveV) *
     critRatio *
-    (1 + 0.45 * avgCapture);
+    (1 + 0.45 * avgCapture) *
+    ratchetAccel;
   const arrivalSigma = Math.max(2.4, arrivalMu * 0.24);
 
   let medianArrivalYr: number | null = null;
@@ -123,6 +129,9 @@ export function runDigitalTwin(
       params.remediationCutoffYr,
       1.0
     );
+
+    // Dynamic statutory criterion under exponential regulatory MCL ratcheting (floored at 20% of baseline)
+    const effectiveCriterion = Math.max(criterion * 0.2, criterion * Math.exp(-ratchetRate * yr));
 
     // Epistemic + climate fan widens over 50-year horizon
     const fanHalf = 0.16 + 0.0075 * yr + Math.abs(params.rainfallDeltaPct) * 0.25;
@@ -155,9 +164,9 @@ export function runDigitalTwin(
     const controlFailureProb = 1 - controlSurvival;
 
     // 5-year stewardship review risk score (0-100): combines institutional decay hazard,
-    // plume frontier velocity, and receptor breakthrough pressure
+    // plume frontier velocity, and receptor breakthrough pressure against ratcheting MCL
     const velocityNorm = Math.min(1, scenMid.velocity / 40);
-    const concPressure = Math.min(1.2, scenMid.conc / Math.max(1e-6, criterion));
+    const concPressure = Math.min(1.2, scenMid.conc / Math.max(1e-6, effectiveCriterion));
     const stewardshipRiskScore = Math.min(
       100,
       Math.round(
@@ -177,6 +186,7 @@ export function runDigitalTwin(
       scenarioP10,
       scenarioP50: scenMid.conc,
       scenarioP90,
+      effectiveCriterion,
       checkpointVal,
       arrivalPdf,
       arrivalCdf,

@@ -1,4 +1,4 @@
-import React, { useDeferredValue, useMemo, useState, useTransition } from 'react';
+import React, { useDeferredValue, useMemo, useState } from 'react';
 import {
   BENCHMARK_SITES,
   BenchmarkSite,
@@ -45,17 +45,8 @@ export const FrontierLabModule: React.FC<FrontierLabModuleProps> = React.memo(({
   onApplyInverseDesign,
 }) => {
   const [activeTab, setActiveTab] = useState<FrontierTab>('conformal');
-  const [pendingTab, setPendingTab] = useState<FrontierTab | null>(null);
-  const [, startTabTransition] = useTransition();
-
-  const selectTab = (next: FrontierTab) => {
-    setPendingTab(next);
-    startTabTransition(() => {
-      setActiveTab(next);
-      setPendingTab(null);
-    });
-  };
-  const displayedTab = pendingTab ?? activeTab;
+  const selectTab = (next: FrontierTab) => setActiveTab(next);
+  const displayedTab = activeTab;
 
   // Conformal Certification controls
   const [targetCoveragePct, setTargetCoveragePct] = useState<number>(95);

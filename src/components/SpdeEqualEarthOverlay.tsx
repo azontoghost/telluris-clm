@@ -108,7 +108,7 @@ function contourToGeodeticMultiPolygon(
   };
 }
 
-export const SpdeEqualEarthOverlay: React.FC<SpdeEqualEarthOverlayProps> = ({
+export const SpdeEqualEarthOverlay: React.FC<SpdeEqualEarthOverlayProps> = React.memo(({
   site,
   result,
   barriers,
@@ -156,6 +156,7 @@ export const SpdeEqualEarthOverlay: React.FC<SpdeEqualEarthOverlayProps> = ({
         footprintMult: 1,
         baseProjScale: 15500000,
         graticuleStep: 0.002,
+        spanDeg: 0.015,
         spanLabel: '360 m × 240 m (1:1 Geodetic)',
       };
     }
@@ -164,6 +165,7 @@ export const SpdeEqualEarthOverlay: React.FC<SpdeEqualEarthOverlayProps> = ({
         footprintMult: 30,
         baseProjScale: 460000,
         graticuleStep: 0.05,
+        spanDeg: 0.45,
         spanLabel: '10.8 km × 7.2 km (Aquifer Basin)',
       };
     }
@@ -171,6 +173,7 @@ export const SpdeEqualEarthOverlay: React.FC<SpdeEqualEarthOverlayProps> = ({
       footprintMult: 140,
       baseProjScale: 98000,
       graticuleStep: 0.25,
+      spanDeg: 2.4,
       spanLabel: '50 km × 34 km (Regional Equal Earth Context)',
     };
   }, [footprintScale]);
@@ -207,13 +210,33 @@ export const SpdeEqualEarthOverlay: React.FC<SpdeEqualEarthOverlayProps> = ({
 
     const pg = geoPath(proj);
     const step = Math.max(0.001, scaleConfig.graticuleStep / Math.max(0.5, zoomFactor));
-    const grat = geoGraticule().step([step, step])();
+    const halfSpan = Math.min(45, (scaleConfig.spanDeg / Math.max(0.4, zoomFactor)) * 1.6);
+    const minLon = Math.max(-179.9, site.lon - halfSpan * 1.6);
+    const maxLon = Math.min(179.9, site.lon + halfSpan * 1.6);
+    const minLat = Math.max(-84, site.lat - halfSpan);
+    const maxLat = Math.min(84, site.lat + halfSpan);
+    const grat = geoGraticule()
+      .extent([
+        [minLon, minLat],
+        [maxLon, maxLat],
+      ])
+      .step([step, step])();
 
     const gPath = pg(grat) ?? '';
-    const lPaths = WORLD_COUNTRIES.features.map((f, idx) => ({
-      key: `${String(f.id ?? idx)}-${f.properties?.name ?? ''}`,
-      d: pg(f) ?? '',
-    }));
+    // Skip projecting 177 global countries at 1:1 360m site scale where 110m coastlines have no local detail
+    const lPaths =
+      footprintScale === 'site'
+        ? []
+        : WORLD_COUNTRIES.features.reduce<Array<{ key: string; d: string }>>((acc, f, idx) => {
+            const d = pg(f);
+            if (d) {
+              acc.push({
+                key: `${String(f.id ?? idx)}-${f.properties?.name ?? ''}`,
+                d,
+              });
+            }
+            return acc;
+          }, []);
 
     // Site domain bounding box projected through Equal Earth
     const [tlLon, tlLat] = localToLonLat.toLonLat(0, 0);
@@ -243,8 +266,10 @@ export const SpdeEqualEarthOverlay: React.FC<SpdeEqualEarthOverlayProps> = ({
   }, [
     site.lon,
     site.lat,
+    footprintScale,
     scaleConfig.baseProjScale,
     scaleConfig.graticuleStep,
+    scaleConfig.spanDeg,
     zoomFactor,
     panOffset.dx,
     panOffset.dy,
@@ -1098,4 +1123,4 @@ export const SpdeEqualEarthOverlay: React.FC<SpdeEqualEarthOverlayProps> = ({
       </div>
     </div>
   );
-};
+});

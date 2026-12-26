@@ -32,13 +32,13 @@
     user-select: none;
     -webkit-tap-highlight-color: transparent;
     transition-property: transform, background-color, border-color, color, opacity, box-shadow;
-    transition-duration: 90ms;
+    transition-duration: 50ms;
     transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   button:not(:disabled):active,
   [role="button"]:not([aria-disabled="true"]):active {
-    transform: scale(0.975);
+    transform: scale(0.98);
   }
 
   button:focus-visible,
@@ -145,6 +145,47 @@ input[type="range"].sci-slider:focus-visible {
   outline-offset: 4px;
 }
 
+/* Collapsible Left Control Rail across all scientific modules */
+[data-rails-collapsed="true"] aside {
+  display: none !important;
+}
+
+[data-rails-collapsed="true"] .grid:has(> aside) {
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+
+/* Figure Style Studio palette & typography presets */
+.fig-palette-okabe svg,
+.fig-palette-okabe canvas {
+  filter: hue-rotate(195deg) saturate(1.22) contrast(1.06);
+}
+
+.fig-palette-grayscale svg,
+.fig-palette-grayscale canvas {
+  filter: grayscale(100%) contrast(1.12);
+}
+
+.fig-font-latex,
+.fig-font-latex p,
+.fig-font-latex span {
+  font-family: Georgia, "Times New Roman", serif;
+}
+
+.fig-font-technical,
+.fig-font-technical p,
+.fig-font-technical span {
+  font-family: var(--font-sans);
+}
+
+/* Smooth mobile touch scrolling on horizontal nav/table strips */
+.touch-scroll-x {
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.touch-scroll-x::-webkit-scrollbar {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
@@ -170,7 +211,7 @@ input[type="range"].sci-slider:focus-visible {
   }
   #telluris-print-dossier {
     display: block !important;
-    position: static !important;
+    position: relative !important;
     border: none !important;
     box-shadow: none !important;
     padding: 0 !important;
@@ -179,6 +220,8 @@ input[type="range"].sci-slider:focus-visible {
     max-width: none !important;
     background: #ffffff !important;
     color: #18181b !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 }
 

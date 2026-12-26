@@ -1,4 +1,4 @@
-import React, { useDeferredValue, useMemo, useState, useTransition } from 'react';
+import React, { useDeferredValue, useMemo, useState } from 'react';
 import { BenchmarkSite, RegulatoryRuleGraph } from '../data/benchmarks';
 import {
   EnvironmentalIngestionResult,
@@ -7,10 +7,7 @@ import {
   SAMPLE_EPA_WQP_CSV,
   SAMPLE_EU_NORMAN_CSV,
 } from '../utils/environmentalDataConnectors';
-import {
-  runMcmcTobitPosterior,
-  runReactiveTransportPde,
-} from '../models/reactiveTransportEngine';
+import { useMcmcWorker, usePdeWorker } from '../hooks/useSolverWorker';
 import {
   computeConformalComplianceBounds,
   solveInverseRemediationDesign,
@@ -72,17 +69,8 @@ export const NexusStudioModule: React.FC<NexusStudioModuleProps> = React.memo(({
   receipt,
 }) => {
   const [tab, setTab] = useState<NexusTab>('ingest');
-  const [pendingTab, setPendingTab] = useState<NexusTab | null>(null);
-  const [, startTabTransition] = useTransition();
-
-  const selectTab = (next: NexusTab) => {
-    setPendingTab(next);
-    startTabTransition(() => {
-      setTab(next);
-      setPendingTab(null);
-    });
-  };
-  const displayedTab = pendingTab ?? tab;
+  const selectTab = (next: NexusTab) => setTab(next);
+  const displayedTab = tab;
 
   // Tab 1: Live Data Ingestion
   const [ingestion, setIngestion] = useState<EnvironmentalIngestionResult>(() =>
@@ -91,20 +79,20 @@ export const NexusStudioModule: React.FC<NexusStudioModuleProps> = React.memo(({
   const [fetchingLive, setFetchingLive] = useState(false);
   const [fetchNote, setFetchNote] = useState<string | null>(null);
 
-  // Tab 2: 2D Reactive Transport PDE & Tobit MCMC
+  // Tab 2: 2D Reactive Transport PDE & Tobit MCMC (Off-Thread Web Worker)
   const [freundlichKf, setFreundlichKf] = useState(0.45);
   const [freundlichN, setFreundlichN] = useState(0.85);
   const [prbRateYr, setPrbRateYr] = useState(1.6);
   const [pdeYears, setPdeYears] = useState(5.0);
+  const [mcmcDraws, setMcmcDraws] = useState<number>(2400);
 
   const dKf = useDeferredValue(freundlichKf);
   const dN = useDeferredValue(freundlichN);
   const dPrbRateYr = useDeferredValue(prbRateYr);
   const dPdeYears = useDeferredValue(pdeYears);
 
-  const pdeResult = useMemo(() => {
-    if (tab !== 'pde_mcmc') return null;
-    return runReactiveTransportPde({
+  const { result: pdeResult, computing: pdeComputing } = usePdeWorker(
+    {
       velocityMYr: site.groundTruth.seepageVelocityMYr,
       dispersionLong: 12.0,
       dispersionTrans: 3.0,
@@ -112,15 +100,24 @@ export const NexusStudioModule: React.FC<NexusStudioModuleProps> = React.memo(({
       freundlichN: dN,
       prbRateYr: dPrbRateYr,
       years: dPdeYears,
-    });
-  }, [tab, site.groundTruth.seepageVelocityMYr, dKf, dN, dPrbRateYr, dPdeYears]);
+    },
+    tab === 'pde_mcmc'
+  );
 
-  const mcmcResult = useMemo(() => {
-    if (tab !== 'pde_mcmc') return null;
-    const logObs = ingestion.records.map((r) => Math.log(Math.max(0.005, r.value)));
-    const cens = ingestion.records.map((r) => r.censored);
-    return runMcmcTobitPosterior(logObs, cens, 1400);
-  }, [tab, ingestion]);
+  const mcmcInputs = useMemo(
+    () => ({
+      logObs: ingestion.records.map((r) => Math.log(Math.max(0.005, r.value))),
+      cens: ingestion.records.map((r) => r.censored),
+    }),
+    [ingestion]
+  );
+
+  const { result: mcmcResult, computing: mcmcComputing } = useMcmcWorker(
+    mcmcInputs.logObs,
+    mcmcInputs.cens,
+    mcmcDraws,
+    tab === 'pde_mcmc'
+  );
 
   // Tab 3: Multi-Stakeholder Settlement War-Room & Verifiable Audit Certificate
   const [regulatorMaxExceedPct, setRegulatorMaxExceedPct] = useState(99.8);
@@ -535,12 +532,48 @@ export const NexusStudioModule: React.FC<NexusStudioModuleProps> = React.memo(({
       )}
 
       {/* TAB 2: 2D REACTIVE TRANSPORT PDE & TOBIT MCMC */}
+      {tab === 'pde_mcmc' && (!pdeResult || !mcmcResult) && (
+        <div className="rounded-lg border border-[#cfc8bc] dark:border-[#262626] bg-[#f8f5ef] dark:bg-[#141414] p-8 text-center text-xs font-mono text-[#645f57] dark:text-[#9c968d]">
+          Solving 2D Freundlich-PRB PDE &amp; {mcmcDraws.toLocaleString()}-draw Tobit MCMC off-thread…
+        </div>
+      )}
       {tab === 'pde_mcmc' && pdeResult && mcmcResult && (
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
           <div className="xl:col-span-4 rounded-lg border border-[#cfc8bc] dark:border-[#262626] bg-[#f8f5ef] dark:bg-[#141414] p-4 space-y-4">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-[#524d46] dark:text-[#a8a298]">
-              Nonlinear Freundlich &amp; PRB Controls
-            </h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-[#524d46] dark:text-[#a8a298]">
+                Nonlinear Freundlich &amp; PRB Controls
+              </h2>
+              {(pdeComputing || mcmcComputing) && (
+                <span className="font-mono text-[10px] text-[#0f766e] dark:text-[#34d399]">
+                  Worker solving…
+                </span>
+              )}
+            </div>
+            <div>
+              <div className="flex justify-between text-xs mb-1">
+                <span>MCMC Posterior Precision</span>
+                <span className="font-mono text-[#0f766e] dark:text-[#34d399]">
+                  {mcmcDraws.toLocaleString()} draws
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-1 p-0.5 bg-[#e8e3dc] dark:bg-[#1a1a1a] rounded border border-[#cfc8bc] dark:border-[#2e2e2e]">
+                {[1400, 4000, 8000].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => setMcmcDraws(n)}
+                    className={`py-1 text-[11px] font-mono rounded ${
+                      mcmcDraws === n
+                        ? 'bg-[#b91c1c] text-white'
+                        : 'text-[#524d46] dark:text-[#a8a298] hover:text-[#18181b] dark:hover:text-white'
+                    }`}
+                  >
+                    {n.toLocaleString()}
+                  </button>
+                ))}
+              </div>
+            </div>
             <div>
               <div className="flex justify-between text-xs mb-1">
                 <span>Freundlich Sorption K_f</span>

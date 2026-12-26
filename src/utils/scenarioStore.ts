@@ -2,10 +2,16 @@ export interface PinnedScenarioSnapshot {
   label: string;
   siteCode: string;
   jurisdictionCode: string;
+  currency?: string;
   directCost: number;
   cvar95: number;
   savingsPct: number;
   postAtt: number;
+  divertedSharePct?: number;
+  evsiNetAud?: number;
+  medianArrivalYr?: number | null;
+  plumeAreaM2?: number;
+  censoringPct?: number;
   receipt: string;
   pinnedAtIso: string;
 }
@@ -15,6 +21,10 @@ export interface ScenarioDiffSummary {
   deltaCvar95: number;
   deltaSavingsPct: number;
   deltaPostAtt: number;
+  deltaDivertedPct: number | null;
+  deltaEvsiAud: number | null;
+  deltaArrivalYr: number | null;
+  deltaPlumeAreaM2: number | null;
 }
 
 export function computeScenarioDiff(
@@ -26,6 +36,25 @@ export function computeScenarioDiff(
     deltaCvar95: b.cvar95 - a.cvar95,
     deltaSavingsPct: b.savingsPct - a.savingsPct,
     deltaPostAtt: b.postAtt - a.postAtt,
+    deltaDivertedPct:
+      a.divertedSharePct !== undefined && b.divertedSharePct !== undefined
+        ? b.divertedSharePct - a.divertedSharePct
+        : null,
+    deltaEvsiAud:
+      a.evsiNetAud !== undefined && b.evsiNetAud !== undefined
+        ? b.evsiNetAud - a.evsiNetAud
+        : null,
+    deltaArrivalYr:
+      a.medianArrivalYr !== undefined &&
+      a.medianArrivalYr !== null &&
+      b.medianArrivalYr !== undefined &&
+      b.medianArrivalYr !== null
+        ? b.medianArrivalYr - a.medianArrivalYr
+        : null,
+    deltaPlumeAreaM2:
+      a.plumeAreaM2 !== undefined && b.plumeAreaM2 !== undefined
+        ? b.plumeAreaM2 - a.plumeAreaM2
+        : null,
   };
 }
 

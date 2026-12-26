@@ -10,14 +10,17 @@ import {
   Command,
   Database,
   FileCheck2,
+  FlaskConical,
   GitBranch,
   Globe2,
   GraduationCap,
+  LayoutDashboard,
   Layers,
   Moon,
   Search,
   ShieldCheck,
   Sun,
+  Wand2,
   X,
 } from 'lucide-react';
 
@@ -44,10 +47,14 @@ interface CommandPaletteModalProps {
   onOpenStressLab?: () => void;
   onOpenCustomData?: () => void;
   onOpenOutputPublish?: () => void;
+  onOpenMatrixStudio?: () => void;
+  onOpenWizard?: () => void;
+  onOpenLabQa?: () => void;
   onOpenCloudWorkspaces: () => void;
   onOpenQuickCalc: () => void;
   onOpenWalkthrough: () => void;
   onOpenVerification: () => void;
+  onOpenParity?: () => void;
   onDownloadOverleafZip: () => void;
 }
 
@@ -65,10 +72,14 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   onOpenStressLab,
   onOpenCustomData,
   onOpenOutputPublish,
+  onOpenMatrixStudio,
+  onOpenWizard,
+  onOpenLabQa,
   onOpenCloudWorkspaces,
   onOpenQuickCalc,
   onOpenWalkthrough,
   onOpenVerification,
+  onOpenParity,
   onDownloadOverleafZip,
 }) => {
   const [query, setQuery] = useState('');
@@ -83,6 +94,14 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
 
   const actions = useMemo<CommandAction[]>(() => {
     const navs: CommandAction[] = [
+      {
+        id: 'mod-home',
+        category: 'Models',
+        label: 'Executive Command Home · Audit Brief & Portfolio Optimizer',
+        detail: 'Live KPIs, threshold alerts, deterministic cited brief & multi-site budget allocator',
+        icon: <LayoutDashboard className="w-3.5 h-3.5 text-[#0f766e]" />,
+        run: () => onSelectModule('home'),
+      },
       {
         id: 'mod-eco',
         category: 'Models',
@@ -134,6 +153,30 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     ];
 
     const tools: CommandAction[] = [
+      ...(onOpenWizard
+        ? [
+            {
+              id: 'tool-wizard',
+              category: 'Studios & Stress-Tests',
+              label: 'Launch Guided Compliance Decision Wizard',
+              detail: '4-step intake for site, <LOR lab readings, stockpile volume & tailored risk plan',
+              icon: <Wand2 className="w-3.5 h-3.5 text-[#b91c1c]" />,
+              run: onOpenWizard,
+            },
+          ]
+        : []),
+      ...(onOpenLabQa
+        ? [
+            {
+              id: 'tool-lab-qa',
+              category: 'Studios & Stress-Tests',
+              label: 'Open Lab EDD CSV Validator & QA/QC Studio',
+              detail: '6-point analytical screening for LOR shifts, ng/L vs ug/L unit traps & duplicate RPDs',
+              icon: <FlaskConical className="w-3.5 h-3.5 text-[#0f766e]" />,
+              run: onOpenLabQa,
+            },
+          ]
+        : []),
       ...(onOpenStressLab
         ? [
             {
@@ -208,6 +251,18 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         icon: <Archive className="w-3.5 h-3.5 text-[#b91c1c]" />,
         run: onDownloadOverleafZip,
       },
+      ...(onOpenMatrixStudio
+        ? [
+            {
+              id: 'tool-matrix-batch',
+              category: 'Studios & Stress-Tests',
+              label: 'Open Multi-Jurisdiction Matrix, Batch CSV Ranker & Firm Templates',
+              detail: 'Screen site across all 7+ rule graphs simultaneously, batch-rank CSV portfolios & save firm presets',
+              icon: <Globe2 className="w-3.5 h-3.5 text-[#9a7332]" />,
+              run: onOpenMatrixStudio,
+            },
+          ]
+        : []),
       {
         id: 'tool-verify',
         category: 'Workspace & Tools',
@@ -216,6 +271,18 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         icon: <ShieldCheck className="w-3.5 h-3.5 text-[#0f766e]" />,
         run: onOpenVerification,
       },
+      ...(onOpenParity
+        ? [
+            {
+              id: 'tool-parity',
+              category: 'Workspace & Tools',
+              label: 'Verify Cross-Language Parity & External Empirical Benchmarks',
+              detail: 'Live TS · Python · R · Rust/WASM parity vectors + Helsel NADA2 & US EPA validation',
+              icon: <ShieldCheck className="w-3.5 h-3.5 text-[#1d4e89]" />,
+              run: onOpenParity,
+            },
+          ]
+        : []),
       {
         id: 'tool-tour',
         category: 'Workspace & Tools',

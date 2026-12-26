@@ -11,9 +11,22 @@ import {
   solveGlobalPortfolioAllocation,
   solveInverseRemediationDesign,
 } from '../models/novelDecisionEngine';
+import {
+  McmcTobitResult,
+  ReactiveTransportParams,
+  ReactiveTransportResult,
+  runMcmcTobitPosterior,
+  runReactiveTransportPde,
+} from '../models/reactiveTransportEngine';
+import {
+  runSobolTornadoAndMonteCarlo,
+  StressTestResult,
+} from '../models/sensitivityStress';
 import type { SolverWorkerResponse } from '../workers/solverWorker';
 
 let sharedWorker: Worker | null = null;
+let globalReqCounter = 0;
+
 function getSharedSolverWorker(): Worker | null {
   if (typeof Worker === 'undefined') return null;
   if (!sharedWorker) {
@@ -52,7 +65,8 @@ export function usePortfolioSolver(
       return;
     }
 
-    const reqId = ++reqIdRef.current;
+    const reqId = ++globalReqCounter;
+    reqIdRef.current = reqId;
     setComputing(true);
 
     const onMsg = (e: MessageEvent<SolverWorkerResponse>) => {
@@ -106,7 +120,8 @@ export function useInverseSolver(
       return;
     }
 
-    const reqId = ++reqIdRef.current;
+    const reqId = ++globalReqCounter;
+    reqIdRef.current = reqId;
     setComputing(true);
 
     const onMsg = (e: MessageEvent<SolverWorkerResponse>) => {
@@ -126,6 +141,149 @@ export function useInverseSolver(
       worker.removeEventListener('message', onMsg);
     };
   }, [enabled, site, jurisdiction, targetExceedancePct, maxLiabilityK, maxCarbonTonnes]);
+
+  return { result, computing };
+}
+
+export function usePdeWorker(
+  params: ReactiveTransportParams,
+  enabled = true
+): { result: ReactiveTransportResult | null; computing: boolean } {
+  const [result, setResult] = useState<ReactiveTransportResult | null>(null);
+  const [computing, setComputing] = useState(false);
+  const reqIdRef = useRef(0);
+
+  const {
+    nx,
+    ny,
+    velocityMYr,
+    dispersionLong,
+    dispersionTrans,
+    freundlichKf,
+    freundlichN,
+    prbRateYr,
+    years,
+  } = params;
+
+  useEffect(() => {
+    if (!enabled) return;
+    const payload: ReactiveTransportParams = {
+      nx,
+      ny,
+      velocityMYr,
+      dispersionLong,
+      dispersionTrans,
+      freundlichKf,
+      freundlichN,
+      prbRateYr,
+      years,
+    };
+
+    const worker = getSharedSolverWorker();
+    if (!worker) {
+      setResult(runReactiveTransportPde(payload));
+      setComputing(false);
+      return;
+    }
+
+    const reqId = ++globalReqCounter;
+    reqIdRef.current = reqId;
+    setComputing(true);
+
+    const onMsg = (e: MessageEvent<SolverWorkerResponse>) => {
+      if (e.data.id === reqIdRef.current && e.data.type === 'pde') {
+        setResult(e.data.result);
+        setComputing(false);
+      }
+    };
+    worker.addEventListener('message', onMsg);
+    worker.postMessage({ id: reqId, type: 'pde', payload });
+
+    return () => {
+      worker.removeEventListener('message', onMsg);
+    };
+  }, [enabled, nx, ny, velocityMYr, dispersionLong, dispersionTrans, freundlichKf, freundlichN, prbRateYr, years]);
+
+  return { result, computing };
+}
+
+export function useMcmcWorker(
+  logObs: number[],
+  censored: boolean[],
+  nIter: number,
+  enabled = true
+): { result: McmcTobitResult | null; computing: boolean } {
+  const [result, setResult] = useState<McmcTobitResult | null>(null);
+  const [computing, setComputing] = useState(false);
+  const reqIdRef = useRef(0);
+
+  useEffect(() => {
+    if (!enabled) return;
+
+    const worker = getSharedSolverWorker();
+    if (!worker) {
+      setResult(runMcmcTobitPosterior(logObs, censored, nIter));
+      setComputing(false);
+      return;
+    }
+
+    const reqId = ++globalReqCounter;
+    reqIdRef.current = reqId;
+    setComputing(true);
+
+    const onMsg = (e: MessageEvent<SolverWorkerResponse>) => {
+      if (e.data.id === reqIdRef.current && e.data.type === 'mcmc') {
+        setResult(e.data.result);
+        setComputing(false);
+      }
+    };
+    worker.addEventListener('message', onMsg);
+    worker.postMessage({ id: reqId, type: 'mcmc', payload: { logObs, censored, nIter } });
+
+    return () => {
+      worker.removeEventListener('message', onMsg);
+    };
+  }, [enabled, logObs, censored, nIter]);
+
+  return { result, computing };
+}
+
+export function useStressWorker(
+  site: BenchmarkSite,
+  jurisdiction: RegulatoryRuleGraph,
+  enabled = true
+): { result: StressTestResult | null; computing: boolean } {
+  const [result, setResult] = useState<StressTestResult | null>(null);
+  const [computing, setComputing] = useState(false);
+  const reqIdRef = useRef(0);
+
+  useEffect(() => {
+    if (!enabled) return;
+
+    const worker = getSharedSolverWorker();
+    if (!worker) {
+      setResult(runSobolTornadoAndMonteCarlo(site, jurisdiction));
+      setComputing(false);
+      return;
+    }
+
+    const reqId = ++globalReqCounter;
+    reqIdRef.current = reqId;
+    setComputing(true);
+
+    const onMsg = (e: MessageEvent<SolverWorkerResponse>) => {
+      if (e.data.id === reqIdRef.current && e.data.type === 'stress') {
+        setResult(e.data.result);
+        setComputing(false);
+      }
+    };
+    worker.addEventListener('message', onMsg);
+    worker.postMessage({ id: reqId, type: 'stress', payload: { site, jurisdiction } });
+
+    return () => {
+      worker.removeEventListener('message', onMsg);
+    };
+  }, [enabled, site, jurisdiction]);
 
   return { result, computing };
 }

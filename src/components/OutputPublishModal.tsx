@@ -15,7 +15,9 @@ import {
   Link2,
   Presentation,
   Printer,
+  ShieldAlert,
   ShieldCheck,
+  Stamp,
   X,
 } from 'lucide-react';
 
@@ -46,6 +48,52 @@ interface OutputPublishModalProps {
 }
 
 type OutputTab = 'audit_pdf' | 'paper_mode' | 'deck_share';
+type ConfidentialityLevel = 'public' | 'internal' | 'confidential' | 'strictly_confidential';
+
+const CONFIDENTIALITY_CONFIG: Record<
+  ConfidentialityLevel,
+  {
+    shortLabel: string;
+    bannerText: string;
+    defaultWatermark: string;
+    accentHex: string;
+    bgHex: string;
+    borderHex: string;
+  }
+> = {
+  public: {
+    shortLabel: 'Public',
+    bannerText: 'PUBLIC RELEASE · OPEN SCIENTIFIC DISCLOSURE',
+    defaultWatermark: 'TELLURIS CLM · PUBLIC RELEASE',
+    accentHex: '#0f766e',
+    bgHex: '#eef5f3',
+    borderHex: '#9fd0c4',
+  },
+  internal: {
+    shortLabel: 'Internal',
+    bannerText: 'INTERNAL USE ONLY · TECHNICAL WORKING COPY',
+    defaultWatermark: 'INTERNAL WORKING DRAFT',
+    accentHex: '#1d4e89',
+    bgHex: '#edf3fa',
+    borderHex: '#a9c4e2',
+  },
+  confidential: {
+    shortLabel: 'Confidential',
+    bannerText: 'CONFIDENTIAL · CLIENT & REGULATOR RESTRICTED',
+    defaultWatermark: 'CONFIDENTIAL — DO NOT DISTRIBUTE',
+    accentHex: '#9a6316',
+    bgHex: '#fbf5e8',
+    borderHex: '#dec087',
+  },
+  strictly_confidential: {
+    shortLabel: 'Strictly Confidential',
+    bannerText: 'STRICTLY CONFIDENTIAL · LEGAL PRIVILEGE & STATUTORY AUDIT',
+    defaultWatermark: 'STRICTLY CONFIDENTIAL — PRIVILEGED',
+    accentHex: '#9f1d35',
+    bgHex: '#faecef',
+    borderHex: '#e2a8b2',
+  },
+};
 
 const TexDisplay: React.FC<{ tex: string; eqNum: string }> = ({ tex, eqNum }) => {
   const html = useMemo(() => {
@@ -94,8 +142,26 @@ function buildStandaloneBriefingDeckHtml(params: {
     medianArrivalYr: number;
     evsiNetValue: number;
   };
+  confidentialityLevel: ConfidentialityLevel;
+  watermarkEnabled: boolean;
+  watermarkText: string;
+  watermarkOpacity: number;
 }): string {
-  const { site, jurisdiction, receipt, cascadeLinks, cvar, evsi, metrics } = params;
+  const {
+    site,
+    jurisdiction,
+    receipt,
+    cascadeLinks,
+    cvar,
+    evsi,
+    metrics,
+    confidentialityLevel,
+    watermarkEnabled,
+    watermarkText,
+    watermarkOpacity,
+  } = params;
+  const confMeta = CONFIDENTIALITY_CONFIG[confidentialityLevel];
+  const cleanWatermark = watermarkText.trim() || confMeta.defaultWatermark;
   const cur = jurisdiction.currency;
   const fmtMoney = (v: number) => `${cur} ${Math.round(v).toLocaleString()}`;
   const totalVol =
@@ -118,8 +184,12 @@ function buildStandaloneBriefingDeckHtml(params: {
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #171717; color: var(--ink); min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; }
   .deck-shell { width: 100%; max-width: 1100px; }
-  .slide { display: none; background: var(--paper); border: 1px solid #2e2e2e; border-radius: 6px; padding: 48px 56px; min-height: 620px; position: relative; box-shadow: 0 24px 60px rgba(0,0,0,0.45); }
+  .slide { display: none; background: var(--paper); border: 1px solid #2e2e2e; border-radius: 6px; padding: 48px 56px; min-height: 620px; position: relative; overflow: hidden; box-shadow: 0 24px 60px rgba(0,0,0,0.45); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .slide.active { display: flex; flex-direction: column; justify-content: space-between; }
+  .conf-strip { display: flex; justify-content: space-between; align-items: center; padding: 6px 12px; margin-bottom: 18px; border: 1px solid ${confMeta.borderHex}; background: ${confMeta.bgHex}; color: ${confMeta.accentHex}; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; border-radius: 3px; position: relative; z-index: 2; }
+  .slide-content { position: relative; z-index: 2; }
+  .watermark-layer { position: absolute; inset: 0; pointer-events: none; z-index: 1; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .watermark-text { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 42px; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase; color: ${confMeta.accentHex}; opacity: ${watermarkOpacity.toFixed(2)}; transform: rotate(-28deg); white-space: nowrap; text-align: center; user-select: none; }
   .kicker { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; text-transform: uppercase; letter-spacing: 0.14em; color: var(--accent); margin-bottom: 12px; }
   h1, h2 { font-family: "Source Serif 4", Georgia, "Times New Roman", serif; color: var(--ink); font-weight: 700; line-height: 1.15; }
   h1 { font-size: 38px; margin-bottom: 14px; }
@@ -138,7 +208,7 @@ function buildStandaloneBriefingDeckHtml(params: {
   .box { border: 1px solid var(--rule); border-radius: 4px; padding: 18px; background: #faf8f4; }
   .box h3 { font-family: "Source Serif 4", Georgia, serif; font-size: 16px; margin-bottom: 8px; }
   .box ul { padding-left: 18px; font-size: 14px; line-height: 1.6; color: #3f3a34; }
-  .slide-foot { display: flex; justify-content: space-between; align-items: center; padding-top: 18px; border-top: 1px solid var(--rule); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: var(--muted); margin-top: 24px; }
+  .slide-foot { display: flex; justify-content: space-between; align-items: center; padding-top: 18px; border-top: 1px solid var(--rule); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: var(--muted); margin-top: 24px; position: relative; z-index: 2; }
   .controls { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; color: #d6d0c4; font-size: 13px; }
   .btn { background: #262626; color: #f4f1ea; border: 1px solid #3f3f46; padding: 8px 16px; border-radius: 4px; cursor: pointer; font-size: 13px; font-weight: 600; }
   .btn:hover { border-color: var(--accent); background: #303030; }
@@ -153,7 +223,9 @@ function buildStandaloneBriefingDeckHtml(params: {
 <body>
 <div class="deck-shell">
   <section class="slide active">
-    <div>
+    ${watermarkEnabled ? `<div class="watermark-layer"><div class="watermark-text">${escapeHtml(cleanWatermark)}</div></div>` : ''}
+    <div class="slide-content">
+      ${confidentialityLevel !== 'public' ? `<div class="conf-strip"><span>${escapeHtml(confMeta.bannerText)}</span><span>${escapeHtml(site.code)}</span></div>` : ''}
       <div class="kicker">Telluris CLM · Executive &amp; Regulatory Decision Briefing</div>
       <h1>${escapeHtml(site.code)}: ${escapeHtml(site.name)}</h1>
       <p class="lead">${escapeHtml(site.description)}</p>
@@ -168,7 +240,9 @@ function buildStandaloneBriefingDeckHtml(params: {
   </section>
 
   <section class="slide">
-    <div>
+    ${watermarkEnabled ? `<div class="watermark-layer"><div class="watermark-text">${escapeHtml(cleanWatermark)}</div></div>` : ''}
+    <div class="slide-content">
+      ${confidentialityLevel !== 'public' ? `<div class="conf-strip"><span>${escapeHtml(confMeta.bannerText)}</span><span>Slide 2 / 6</span></div>` : ''}
       <div class="kicker">Slide 02 · Financial &amp; Liability Summary</div>
       <h2>Portfolio Economics &amp; Value of Information</h2>
       <p class="lead">Joint optimization across Tobit left-censored lab detections, Wasserstein distributional robustness, and statutory disposal clawback penalties.</p>
@@ -187,11 +261,13 @@ function buildStandaloneBriefingDeckHtml(params: {
         </tbody>
       </table>
     </div>
-    <div class="slide-foot"><span>${escapeHtml(site.code)} · ${escapeHtml(jurisdiction.frameworkCode)}</span><span>Slide 2 / 6</span></div>
+    <div class="slide-foot"><span>${escapeHtml(site.code)} · ${escapeHtml(jurisdiction.frameworkCode)} · ${escapeHtml(confMeta.shortLabel.toUpperCase())}</span><span>Slide 2 / 6</span></div>
   </section>
 
   <section class="slide">
-    <div>
+    ${watermarkEnabled ? `<div class="watermark-layer"><div class="watermark-text">${escapeHtml(cleanWatermark)}</div></div>` : ''}
+    <div class="slide-content">
+      ${confidentialityLevel !== 'public' ? `<div class="conf-strip"><span>${escapeHtml(confMeta.bannerText)}</span><span>Slide 3 / 6</span></div>` : ''}
       <div class="kicker">Slide 03 · Chain-of-Custody Mass Balance</div>
       <h2>Stockpile Allocation &amp; Pathway Conservation</h2>
       <p class="lead">Optimal volume dispatch under ${escapeHtml(jurisdiction.name)} eligibility thresholds (${gwTrigger} ${escapeHtml(site.gwUnit)} GW trigger) with strict mass-balance verification.</p>
@@ -205,11 +281,13 @@ function buildStandaloneBriefingDeckHtml(params: {
         </tbody>
       </table>
     </div>
-    <div class="slide-foot"><span>Mass Balance Verified · Receipt ${escapeHtml(receipt)}</span><span>Slide 3 / 6</span></div>
+    <div class="slide-foot"><span>Mass Balance Verified · Receipt ${escapeHtml(receipt)} · ${escapeHtml(confMeta.shortLabel.toUpperCase())}</span><span>Slide 3 / 6</span></div>
   </section>
 
   <section class="slide">
-    <div>
+    ${watermarkEnabled ? `<div class="watermark-layer"><div class="watermark-text">${escapeHtml(cleanWatermark)}</div></div>` : ''}
+    <div class="slide-content">
+      ${confidentialityLevel !== 'public' ? `<div class="conf-strip"><span>${escapeHtml(confMeta.bannerText)}</span><span>Slide 4 / 6</span></div>` : ''}
       <div class="kicker">Slide 04 · Scientific Methodology</div>
       <h2>Why ½-LOR Substitution Fails Under Scrutiny</h2>
       <div class="two-col">
@@ -231,11 +309,13 @@ function buildStandaloneBriefingDeckHtml(params: {
         </div>
       </div>
     </div>
-    <div class="slide-foot"><span>Oaxaca Decomposition &amp; Posterior Consistency</span><span>Slide 4 / 6</span></div>
+    <div class="slide-foot"><span>Oaxaca Decomposition &amp; Posterior Consistency · ${escapeHtml(confMeta.shortLabel.toUpperCase())}</span><span>Slide 4 / 6</span></div>
   </section>
 
   <section class="slide">
-    <div>
+    ${watermarkEnabled ? `<div class="watermark-layer"><div class="watermark-text">${escapeHtml(cleanWatermark)}</div></div>` : ''}
+    <div class="slide-content">
+      ${confidentialityLevel !== 'public' ? `<div class="conf-strip"><span>${escapeHtml(confMeta.bannerText)}</span><span>Slide 5 / 6</span></div>` : ''}
       <div class="kicker">Slide 05 · Cross-Model Physics &amp; Cascade</div>
       <h2>Coupled Hydrogeology &amp; 50-Year Digital Twin</h2>
       <p class="lead">Upstream interventions in Models A–C propagate automatically into downstream Conceptual Site Model attribution (Model D) and 50-year receptor arrival forecasts (Model E).</p>
@@ -261,11 +341,13 @@ function buildStandaloneBriefingDeckHtml(params: {
         </div>
       </div>
     </div>
-    <div class="slide-foot"><span>Models A → B → C → D → E Coupled State</span><span>Slide 5 / 6</span></div>
+    <div class="slide-foot"><span>Models A → B → C → D → E Coupled State · ${escapeHtml(confMeta.shortLabel.toUpperCase())}</span><span>Slide 5 / 6</span></div>
   </section>
 
   <section class="slide">
-    <div>
+    ${watermarkEnabled ? `<div class="watermark-layer"><div class="watermark-text">${escapeHtml(cleanWatermark)}</div></div>` : ''}
+    <div class="slide-content">
+      ${confidentialityLevel !== 'public' ? `<div class="conf-strip"><span>${escapeHtml(confMeta.bannerText)}</span><span>Slide 6 / 6</span></div>` : ''}
       <div class="kicker">Slide 06 · Auditability &amp; Governance</div>
       <h2>Reproducibility Receipt &amp; Sign-Off</h2>
       <p class="lead">Every parameter set, stockpile dispatch table, and counterfactual arrival projection is deterministically hashed for regulator and peer-review auditability.</p>
@@ -274,6 +356,7 @@ function buildStandaloneBriefingDeckHtml(params: {
         <tbody>
           <tr><td>Cryptographic Run Receipt</td><td style="color:var(--teal);font-weight:700">VERIFIED</td><td class="num">${escapeHtml(receipt)}</td></tr>
           <tr><td>Rule Graph Jurisdiction</td><td style="color:var(--teal);font-weight:700">ENFORCED</td><td class="num">${escapeHtml(jurisdiction.frameworkCode)}</td></tr>
+          <tr><td>Confidentiality Classification</td><td style="color:${confMeta.accentHex};font-weight:700">${escapeHtml(confMeta.shortLabel.toUpperCase())}</td><td class="num">${escapeHtml(cleanWatermark)}</td></tr>
           <tr><td>Cross-Module Invariants (6/6)</td><td style="color:var(--teal);font-weight:700">PASS</td><td class="num">Monotonicity · Mass Conservation · Shapley Efficiency</td></tr>
         </tbody>
       </table>
@@ -282,7 +365,7 @@ function buildStandaloneBriefingDeckHtml(params: {
         <div class="box"><h3>Certified Environmental Auditor</h3><p style="margin-top:26px;border-top:1px solid #a8a29e;padding-top:6px;font-size:12px;color:var(--muted)">EPA Auditor Sign-Off · Statutory Reference</p></div>
       </div>
     </div>
-    <div class="slide-foot"><span>Telluris CLM Offline Briefing Deck</span><span>Slide 6 / 6</span></div>
+    <div class="slide-foot"><span>Telluris CLM Offline Briefing Deck · ${escapeHtml(confMeta.shortLabel.toUpperCase())}</span><span>Slide 6 / 6</span></div>
   </section>
 
   <div class="controls">
@@ -329,6 +412,16 @@ export const OutputPublishModal: React.FC<OutputPublishModalProps> = ({
   const [copiedReadOnly, setCopiedReadOnly] = useState(false);
   const [downloadedDeck, setDownloadedDeck] = useState(false);
 
+  // Export Classification & Custom Watermark Controls
+  const [confidentialityLevel, setConfidentialityLevel] =
+    useState<ConfidentialityLevel>('confidential');
+  const [watermarkEnabled, setWatermarkEnabled] = useState<boolean>(true);
+  const [customWatermarkText, setCustomWatermarkText] = useState<string>('');
+  const [watermarkOpacity, setWatermarkOpacity] = useState<number>(0.11);
+
+  const confMeta = CONFIDENTIALITY_CONFIG[confidentialityLevel];
+  const effectiveWatermarkText = customWatermarkText.trim() || confMeta.defaultWatermark;
+
   const readOnlyUrl = useMemo(() => {
     if (typeof window === 'undefined') return '';
     const u = new URL(window.location.href);
@@ -362,12 +455,16 @@ export const OutputPublishModal: React.FC<OutputPublishModalProps> = ({
       cvar,
       evsi,
       metrics,
+      confidentialityLevel,
+      watermarkEnabled,
+      watermarkText: effectiveWatermarkText,
+      watermarkOpacity,
     });
     const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `telluris_briefing_deck_${site.code.toLowerCase()}.html`;
+    a.download = `telluris_briefing_deck_${site.code.toLowerCase()}_${confidentialityLevel}.html`;
     a.click();
     URL.revokeObjectURL(url);
     setDownloadedDeck(true);
@@ -453,6 +550,80 @@ export const OutputPublishModal: React.FC<OutputPublishModalProps> = ({
           </button>
         </div>
 
+        {/* Export Settings: Confidentiality Level & Custom Watermark Controls (hidden in print) */}
+        <div className="no-print px-6 py-3 border-b border-[#cfc8bc] dark:border-[#262626] bg-[#f8f5ef] dark:bg-[#141414] flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#524d46] dark:text-[#a8a298]">
+              <ShieldAlert className="w-3.5 h-3.5 text-[#b91c1c] dark:text-[#f87171]" />
+              Confidentiality
+            </span>
+            <div
+              role="group"
+              aria-label="Export Confidentiality Level"
+              className="inline-flex items-center p-0.5 bg-[#e8e3dc] dark:bg-[#1c1c1c] border border-[#cfc8bc] dark:border-[#2e2e2e] rounded"
+            >
+              {(
+                ['public', 'internal', 'confidential', 'strictly_confidential'] as ConfidentialityLevel[]
+              ).map((lvl) => {
+                const active = confidentialityLevel === lvl;
+                return (
+                  <button
+                    key={lvl}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setConfidentialityLevel(lvl)}
+                    className={`px-2 py-1 text-[11px] font-medium rounded-xs whitespace-nowrap ${
+                      active
+                        ? 'bg-[#18181b] dark:bg-[#f3f1ec] text-white dark:text-[#0f0f0f]'
+                        : 'text-[#524d46] dark:text-[#9c968d] hover:text-[#18181b] dark:hover:text-white'
+                    }`}
+                  >
+                    {CONFIDENTIALITY_CONFIG[lvl].shortLabel}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#524d46] dark:text-[#a8a298] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={watermarkEnabled}
+                onChange={(e) => setWatermarkEnabled(e.target.checked)}
+                className="accent-[#b91c1c] h-3.5 w-3.5"
+              />
+              <Stamp className="w-3.5 h-3.5" />
+              Watermark
+            </label>
+            <input
+              type="text"
+              value={customWatermarkText}
+              onChange={(e) => setCustomWatermarkText(e.target.value)}
+              disabled={!watermarkEnabled}
+              placeholder={confMeta.defaultWatermark}
+              aria-label="Custom export watermark text"
+              className="w-52 sm:w-60 px-2.5 py-1 text-[11px] font-mono bg-white dark:bg-[#1b1b1b] text-[#18181b] dark:text-[#f3f1ec] border border-[#cfc8bc] dark:border-[#303030] rounded focus:outline-none focus:border-[#b91c1c] disabled:opacity-45"
+            />
+            <div className="inline-flex items-center gap-1.5">
+              <span className="text-[10px] font-mono text-[#645f57] dark:text-[#9c968d] tabular-nums">
+                {Math.round(watermarkOpacity * 100)}%
+              </span>
+              <input
+                type="range"
+                min={0.05}
+                max={0.25}
+                step={0.01}
+                value={watermarkOpacity}
+                disabled={!watermarkEnabled}
+                onChange={(e) => setWatermarkOpacity(parseFloat(e.target.value))}
+                aria-label="Watermark opacity"
+                className="w-16 sci-slider disabled:opacity-40"
+              />
+            </div>
+          </div>
+        </div>
+
         {/* Tab Body */}
         <div className="flex-1 overflow-y-auto p-6">
           {/* TAB 1: Print-Ready Regulatory Audit Dossier & Mass-Balance Certificate */}
@@ -460,7 +631,9 @@ export const OutputPublishModal: React.FC<OutputPublishModalProps> = ({
             <div className="space-y-4">
               <div className="no-print flex flex-wrap items-center justify-between gap-3 bg-[#e8e3dc] dark:bg-[#1a1a1a] border border-[#cfc8bc] dark:border-[#2a2a2a] rounded px-4 py-3">
                 <div className="text-xs text-[#524d46] dark:text-[#b5afa6]">
-                  Formatted for crisp A4 / US Letter white-paper printing with full chain-of-custody mass balance and SHA-256 verification receipt.
+                  Formatted for crisp A4 / US Letter white-paper printing with full chain-of-custody mass balance,{' '}
+                  <strong className="text-[#18181b] dark:text-[#f3f1ec]">{confMeta.shortLabel}</strong> classification
+                  {watermarkEnabled ? ` + "${effectiveWatermarkText}" watermark` : ''}.
                 </div>
                 <button
                   type="button"
@@ -475,9 +648,40 @@ export const OutputPublishModal: React.FC<OutputPublishModalProps> = ({
               {/* Pure White Printable Dossier */}
               <article
                 id="telluris-print-dossier"
-                className="bg-white text-[#18181b] border border-[#cfc8bc] rounded p-8 space-y-6 shadow-sm"
+                className="relative overflow-hidden bg-white text-[#18181b] border border-[#cfc8bc] rounded p-8 space-y-6 shadow-sm"
               >
-                <div className="flex flex-wrap items-start justify-between gap-4 pb-5 border-b-2 border-[#18181b]">
+                {watermarkEnabled && (
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 flex flex-col items-center justify-around overflow-hidden select-none z-0"
+                  >
+                    {[0, 1, 2].map((row) => (
+                      <div
+                        key={row}
+                        className="font-mono font-extrabold uppercase tracking-[0.18em] text-2xl md:text-4xl whitespace-nowrap -rotate-[26deg]"
+                        style={{ color: confMeta.accentHex, opacity: watermarkOpacity }}
+                      >
+                        {effectiveWatermarkText}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {confidentialityLevel !== 'public' && (
+                  <div
+                    className="relative z-10 flex items-center justify-between px-3 py-1.5 rounded-xs border font-mono text-[10px] font-bold uppercase tracking-[0.14em]"
+                    style={{
+                      color: confMeta.accentHex,
+                      backgroundColor: confMeta.bgHex,
+                      borderColor: confMeta.borderHex,
+                    }}
+                  >
+                    <span>{confMeta.bannerText}</span>
+                    <span>{site.code} · {todayStr}</span>
+                  </div>
+                )}
+
+                <div className="relative z-10 flex flex-wrap items-start justify-between gap-4 pb-5 border-b-2 border-[#18181b]">
                   <div>
                     <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#b91c1c] font-semibold">
                       Telluris CLM · Statutory Decision Dossier &amp; Mass-Balance Certificate
@@ -672,8 +876,39 @@ export const OutputPublishModal: React.FC<OutputPublishModalProps> = ({
 
           {/* TAB 2: Interactive Monograph Paper Mode */}
           {tab === 'paper_mode' && (
-            <div className="bg-white text-[#18181b] border border-[#cfc8bc] rounded p-8 max-w-4xl mx-auto space-y-6">
-              <div className="border-b border-[#d6d0c4] pb-5 text-center space-y-2">
+            <div className="relative overflow-hidden bg-white text-[#18181b] border border-[#cfc8bc] rounded p-8 max-w-4xl mx-auto space-y-6">
+              {watermarkEnabled && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 flex flex-col items-center justify-around overflow-hidden select-none z-0"
+                >
+                  {[0, 1, 2].map((row) => (
+                    <div
+                      key={row}
+                      className="font-mono font-extrabold uppercase tracking-[0.18em] text-2xl md:text-4xl whitespace-nowrap -rotate-[26deg]"
+                      style={{ color: confMeta.accentHex, opacity: watermarkOpacity }}
+                    >
+                      {effectiveWatermarkText}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {confidentialityLevel !== 'public' && (
+                <div
+                  className="relative z-10 flex items-center justify-between px-3 py-1.5 rounded-xs border font-mono text-[10px] font-bold uppercase tracking-[0.14em]"
+                  style={{
+                    color: confMeta.accentHex,
+                    backgroundColor: confMeta.bgHex,
+                    borderColor: confMeta.borderHex,
+                  }}
+                >
+                  <span>{confMeta.bannerText}</span>
+                  <span>{site.code} · {jurisdiction.frameworkCode}</span>
+                </div>
+              )}
+
+              <div className="relative z-10 border-b border-[#d6d0c4] pb-5 text-center space-y-2">
                 <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#b91c1c]">
                   Interactive Live Monograph · {site.code} ({site.analyte}) · {jurisdiction.frameworkCode}
                 </div>
@@ -681,7 +916,7 @@ export const OutputPublishModal: React.FC<OutputPublishModalProps> = ({
                   Causal-Stochastic Contaminated Land Governance Under Left-Censored Monitoring and Distributional Ambiguity
                 </h1>
                 <p className="text-xs text-[#57534e] font-mono">
-                  Live Reproducible Receipt: {receipt} · All equations coupled directly to workbench state
+                  Live Reproducible Receipt: {receipt} · Classification: {confMeta.shortLabel}
                 </p>
               </div>
 

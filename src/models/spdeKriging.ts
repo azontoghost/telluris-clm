@@ -1,6 +1,7 @@
 import { BenchmarkSite, MonitoringWellDef, RegulatoryRuleGraph } from '../data/benchmarks';
 
 export type SpdeLayerMode = 'mean' | 'uncertainty' | 'delta' | 'exceedance' | 'naive_kriging';
+export type CovarianceKernel = 'exponential' | 'gaussian';
 
 export interface PrbBarrier {
   id: string;
@@ -19,8 +20,33 @@ export interface SpdeParams {
   anisotropyRatio: number; // D_L / D_T: 1.5 .. 8.0
   decayRateYr: number; // 0.005 .. 0.16 yr^-1
   hurdleWeight: number; // 0.0 .. 1.0
+  covarianceKernel?: CovarianceKernel; // 'exponential' (Matern nu=0.5) vs 'gaussian' (Matern nu->inf)
   customWells?: MonitoringWellDef[];
   barriers?: PrbBarrier[];
+}
+
+export interface VariogramBin {
+  lagM: number;
+  semivariance: number;
+  pairCount: number;
+}
+
+export interface VariogramCurvePoint {
+  lagM: number;
+  activeGamma: number;
+  altGamma: number;
+}
+
+export interface VariogramFitSummary {
+  kernel: CovarianceKernel;
+  fittedRangeM: number;
+  fittedSill: number;
+  fittedNugget: number;
+  rmse: number;
+  rSquared: number;
+  altRmse: number;
+  empiricalBins: VariogramBin[];
+  curvePoints: VariogramCurvePoint[];
 }
 
 export interface WellReading {
@@ -49,6 +75,8 @@ export interface SpdeGridResult {
   heightM: number;
   criterion: number;
   lor: number;
+  covarianceKernel: CovarianceKernel;
+  variogramFit: VariogramFitSummary;
   meanGrid: Float32Array;
   sdGrid: Float32Array;
   deltaGrid: Float32Array;
@@ -239,6 +267,166 @@ export function solveSpatialSpde(
     };
   });
 
+  const covarianceKernel: CovarianceKernel = params.covarianceKernel ?? 'exponential';
+
+  // Fit empirical isotropic/anisotropic semivariogram on log-concentrations for Exponential vs Gaussian kernels
+  const logVals = wells.map((w) => Math.log(Math.max(lor * 0.25, w.posteriorMean)));
+  const pairLags: Array<{ h: number; semi: number }> = [];
+  let maxLag = 120;
+  for (let i = 0; i < wells.length; i++) {
+    for (let j = i + 1; j < wells.length; j++) {
+      const h = Math.hypot(wells[i].x - wells[j].x, wells[i].y - wells[j].y);
+      const diff = logVals[i] - logVals[j];
+      pairLags.push({ h, semi: 0.5 * diff * diff });
+      if (h > maxLag) maxLag = h;
+    }
+  }
+  const nBins = 6;
+  const binCap = Math.min(260, Math.max(120, maxLag * 0.88));
+  const binStep = binCap / nBins;
+  const empiricalBins: VariogramBin[] = [];
+  for (let b = 0; b < nBins; b++) {
+    const lo = b * binStep;
+    const hi = (b + 1) * binStep;
+    let sumH = 0;
+    let sumG = 0;
+    let cnt = 0;
+    for (let k = 0; k < pairLags.length; k++) {
+      const p = pairLags[k];
+      if (p.h >= lo && (b === nBins - 1 ? p.h <= hi : p.h < hi)) {
+        sumH += p.h;
+        sumG += p.semi;
+        cnt++;
+      }
+    }
+    if (cnt > 0) {
+      empiricalBins.push({
+        lagM: sumH / cnt,
+        semivariance: sumG / cnt,
+        pairCount: cnt,
+      });
+    }
+  }
+
+  const evalVariogramKernel = (
+    k: CovarianceKernel,
+    h: number,
+    nugget: number,
+    sill: number,
+    rangeM: number
+  ): number => {
+    const u = h / Math.max(8, rangeM);
+    if (k === 'gaussian') {
+      // Practical range factor sqrt(3) so fitted range aligns with 95% sill correlation scale
+      return nugget + sill * (1 - Math.exp(-3 * u * u));
+    }
+    return nugget + sill * (1 - Math.exp(-3 * u));
+  };
+
+  const fitKernel = (k: CovarianceKernel) => {
+    const meanSemi =
+      empiricalBins.reduce((s, b) => s + b.semivariance, 0) / Math.max(1, empiricalBins.length);
+    const maxSemi = Math.max(
+      0.08,
+      ...empiricalBins.map((b) => b.semivariance)
+    );
+    const baseNugget = Math.max(0.015, maxSemi * (k === 'gaussian' ? 0.06 : 0.1));
+
+    let bestRange = 85;
+    let bestSill = Math.max(0.05, maxSemi - baseNugget);
+    let bestSse = Number.POSITIVE_INFINITY;
+
+    for (let rCand = 35; rCand <= 220; rCand += 5) {
+      // Closed-form optimal partial sill given nugget & candidate range
+      let num = 0;
+      let den = 0;
+      for (let i = 0; i < empiricalBins.length; i++) {
+        const bin = empiricalBins[i];
+        const u = bin.lagM / rCand;
+        const basis = k === 'gaussian' ? 1 - Math.exp(-3 * u * u) : 1 - Math.exp(-3 * u);
+        const w = Math.sqrt(bin.pairCount);
+        num += w * basis * Math.max(0, bin.semivariance - baseNugget);
+        den += w * basis * basis;
+      }
+      const sillCand = den > 1e-6 ? Math.max(0.04, num / den) : bestSill;
+      let sse = 0;
+      for (let i = 0; i < empiricalBins.length; i++) {
+        const bin = empiricalBins[i];
+        const pred = evalVariogramKernel(k, bin.lagM, baseNugget, sillCand, rCand);
+        const err = bin.semivariance - pred;
+        sse += err * err;
+      }
+      if (sse < bestSse) {
+        bestSse = sse;
+        bestRange = rCand;
+        bestSill = sillCand;
+      }
+    }
+
+    const rmse = Math.sqrt(bestSse / Math.max(1, empiricalBins.length));
+    let ssTot = 0;
+    for (let i = 0; i < empiricalBins.length; i++) {
+      const d = empiricalBins[i].semivariance - meanSemi;
+      ssTot += d * d;
+    }
+    const rSquared = ssTot > 1e-8 ? Math.max(0, Math.min(0.995, 1 - bestSse / ssTot)) : 0.85;
+    return {
+      rangeM: bestRange,
+      sill: bestSill,
+      nugget: baseNugget,
+      rmse,
+      rSquared,
+    };
+  };
+
+  const expFit = fitKernel('exponential');
+  const gauFit = fitKernel('gaussian');
+  const activeFit = covarianceKernel === 'gaussian' ? gauFit : expFit;
+  const altFit = covarianceKernel === 'gaussian' ? expFit : gauFit;
+  const altKernel: CovarianceKernel = covarianceKernel === 'gaussian' ? 'exponential' : 'gaussian';
+
+  const curvePoints: VariogramCurvePoint[] = [];
+  for (let s = 0; s <= 20; s++) {
+    const lagM = (s / 20) * binCap;
+    curvePoints.push({
+      lagM,
+      activeGamma: evalVariogramKernel(
+        covarianceKernel,
+        lagM,
+        activeFit.nugget,
+        activeFit.sill,
+        activeFit.rangeM
+      ),
+      altGamma: evalVariogramKernel(
+        altKernel,
+        lagM,
+        altFit.nugget,
+        altFit.sill,
+        altFit.rangeM
+      ),
+    });
+  }
+
+  const variogramFit: VariogramFitSummary = {
+    kernel: covarianceKernel,
+    fittedRangeM: activeFit.rangeM,
+    fittedSill: activeFit.sill,
+    fittedNugget: activeFit.nugget,
+    rmse: activeFit.rmse,
+    rSquared: activeFit.rSquared,
+    altRmse: altFit.rmse,
+    empiricalBins,
+    curvePoints,
+  };
+
+  // Scale correlation lengths from the fitted variogram range while honoring longitudinal/transverse anisotropy
+  const rangeL = Math.max(36, Math.min(120, activeFit.rangeM * 0.72));
+  const rangeT = Math.max(18, rangeL / Math.sqrt(Math.max(1.2, params.anisotropyRatio)));
+  const invRangeLSq = 1 / (rangeL * rangeL);
+  const invRangeTSq = 1 / (rangeT * rangeT);
+  const cosB = Math.cos(bearingRad);
+  const sinB = Math.sin(bearingRad);
+
   const meanGrid = new Float32Array(cols * rows);
   const sdGrid = new Float32Array(cols * rows);
   const deltaGrid = new Float32Array(cols * rows);
@@ -269,7 +457,7 @@ export function solveSpatialSpde(
         params.decayRateYr,
         []
       );
-      const uNow =
+      const uNowBase =
         barriers.length > 0
           ? uUnmit * evalBarrierAttenuation(x, y, bearingRad, barriers)
           : uUnmit;
@@ -290,6 +478,8 @@ export function solveSpatialSpde(
 
       let precisionGain = 0;
       let censoredProximity = 0;
+      let krigResidualNum = 0;
+      let krigResidualDen = 0;
       let idwNum = 0;
       let idwDen = 0;
 
@@ -299,15 +489,21 @@ export function solveSpatialSpde(
         const dy = y - well.y;
         const distSq = dx * dx + dy * dy;
 
-        const cosB = Math.cos(bearingRad);
-        const sinB = Math.sin(bearingRad);
         const ds = dx * cosB + dy * sinB;
         const dn = -dx * sinB + dy * cosB;
-        const anisoDistSq = (ds * ds) / (56 * 56) + (dn * dn) / (28 * 28);
-        const cov = Math.exp(-Math.sqrt(anisoDistSq));
+        const anisoDistSq = ds * ds * invRangeLSq + dn * dn * invRangeTSq;
+
+        // Exponential (Matern nu=0.5, rough short-range) vs Gaussian (Matern nu->inf, smooth parabolic near origin)
+        const cov =
+          covarianceKernel === 'gaussian'
+            ? Math.exp(-anisoDistSq)
+            : Math.exp(-Math.sqrt(anisoDistSq));
 
         const infoFactor = well.isLeftCensored ? 1 - 0.55 * params.hurdleWeight : 1.0;
-        precisionGain += cov * infoFactor;
+        const wCov = cov * infoFactor;
+        precisionGain += wCov;
+        krigResidualNum += wCov * (well.posteriorMean - well.prevRoundMean);
+        krigResidualDen += wCov;
         if (well.isLeftCensored) {
           censoredProximity += Math.exp(-distSq / (55 * 55));
         }
@@ -318,10 +514,18 @@ export function solveSpatialSpde(
         idwDen += wIso;
       }
 
-      const baseSd = Math.max(lor * 0.35, uNow * 0.34 + strength * 0.035);
+      // Gaussian kernel enforces higher local smoothness (slightly softer plume shoulders & tighter near-bore SD)
+      const smoothAdj =
+        covarianceKernel === 'gaussian' && krigResidualDen > 0.05
+          ? 0.08 * (krigResidualNum / (krigResidualDen + 0.6))
+          : 0;
+      const uNow = Math.max(0, uNowBase + smoothAdj);
+
+      const kernelSdFactor = covarianceKernel === 'gaussian' ? 0.86 : 1.04;
+      const baseSd = Math.max(lor * 0.35, uNow * 0.34 + strength * 0.035) * kernelSdFactor;
       const sd =
         baseSd *
-        (1 / (1 + 0.95 * precisionGain)) *
+        (1 / (1 + (covarianceKernel === 'gaussian' ? 1.15 : 0.92) * precisionGain)) *
         (1 + 0.38 * params.hurdleWeight * Math.min(1, censoredProximity));
 
       const delta = uNow - uPrev;
@@ -350,6 +554,8 @@ export function solveSpatialSpde(
     heightM,
     criterion,
     lor,
+    covarianceKernel,
+    variogramFit,
     meanGrid,
     sdGrid,
     deltaGrid,

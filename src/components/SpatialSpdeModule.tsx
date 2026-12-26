@@ -1,6 +1,6 @@
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { BenchmarkSite, RegulatoryRuleGraph } from '../data/benchmarks';
-import { PrbBarrier, solveSpatialSpde, SpdeLayerMode, SpdeParams } from '../models/spdeKriging';
+import { CovarianceKernel, PrbBarrier, solveSpatialSpde, SpdeLayerMode, SpdeParams } from '../models/spdeKriging';
 import { MathEquation } from './MathEquation';
 import { EditorialFigure, PUB_COLORS } from './EditorialFigure';
 import { SpdeEqualEarthOverlay } from './SpdeEqualEarthOverlay';
@@ -96,6 +96,7 @@ export const SpatialSpdeModule: React.FC<SpatialSpdeModuleProps> = React.memo(({
       ),
       decayRateYr: site.groundTruth.decayRateYr,
       hurdleWeight: 0.85,
+      covarianceKernel: 'exponential',
       customWells: [],
       barriers: [],
     }),
@@ -174,10 +175,7 @@ export const SpatialSpdeModule: React.FC<SpatialSpdeModuleProps> = React.memo(({
     onCascadeUpdate,
   ]);
 
-  const noPrbBaselineArea = useMemo(() => {
-    if (!params.barriers || params.barriers.length === 0) return result.plumeAreaExceedM2;
-    return solveSpatialSpde(site, jurisdiction, { ...params, barriers: [] }).plumeAreaExceedM2;
-  }, [site, jurisdiction, params, result.plumeAreaExceedM2]);
+  const noPrbBaselineArea = result.unmitigatedAreaExceedM2;
 
   const totalPrbLengthM = (params.barriers ?? []).reduce(
     (acc, b) => acc + Math.hypot(b.x2 - b.x1, b.y2 - b.y1),
@@ -683,6 +681,139 @@ export const SpatialSpdeModule: React.FC<SpatialSpdeModuleProps> = React.memo(({
               Propagates reduced Fisher information from {censoredWellCount} left-censored (&lt;LOR) bores into posterior SD.
             </p>
           </div>
+
+          {/* Custom Kriging Variogram Model Fitting (Exponential vs Gaussian Covariance) */}
+          <div className="pt-4 border-t border-[#cfc8bc] dark:border-[#2a2a2a] space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-[#27272a] dark:text-[#e5e2dc]">
+                Kriging Variogram Kernel
+              </span>
+              <span className="font-mono text-[10px] text-[#645f57] dark:text-[#9c968d]">
+                R² = {result.variogramFit.rSquared.toFixed(2)}
+              </span>
+            </div>
+            <div
+              role="group"
+              aria-label="Kriging Variogram Covariance Function"
+              className="grid grid-cols-2 gap-1 p-1 bg-[#e8e3dc] dark:bg-[#111111] border border-[#cfc8bc] dark:border-[#2a2a2a] rounded-md"
+            >
+              {(
+                [
+                  ['exponential', 'Exponential (ν=0.5)'],
+                  ['gaussian', 'Gaussian (ν→∞)'],
+                ] as [CovarianceKernel, string][]
+              ).map(([kernelId, label]) => {
+                const active = (params.covarianceKernel ?? 'exponential') === kernelId;
+                return (
+                  <button
+                    key={kernelId}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() =>
+                      setParams((p) =>
+                        p.covarianceKernel === kernelId ? p : { ...p, covarianceKernel: kernelId }
+                      )
+                    }
+                    className={`py-1.5 px-2 text-[11px] font-medium rounded whitespace-nowrap ${
+                      active
+                        ? 'bg-[#b91c1c] text-white'
+                        : 'text-[#524d46] dark:text-[#a8a298] hover:text-[#18181b] dark:hover:text-white'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Fitted Empirical vs Parametric Semivariogram Mini-Plot */}
+            {(() => {
+              const vf = result.variogramFit;
+              const maxLag = Math.max(
+                60,
+                ...vf.curvePoints.map((pt) => pt.lagM),
+                ...vf.empiricalBins.map((b) => b.lagM)
+              );
+              const maxGamma = Math.max(
+                0.2,
+                ...vf.curvePoints.map((pt) => Math.max(pt.activeGamma, pt.altGamma)),
+                ...vf.empiricalBins.map((b) => b.semivariance)
+              ) * 1.12;
+              const vw = 264;
+              const vh = 96;
+              const px = (lag: number) => 24 + (lag / maxLag) * (vw - 32);
+              const py = (g: number) => vh - 18 - (g / maxGamma) * (vh - 28);
+              const activePath = vf.curvePoints
+                .map((pt, i) => `${i === 0 ? 'M' : 'L'} ${px(pt.lagM).toFixed(1)} ${py(pt.activeGamma).toFixed(1)}`)
+                .join(' ');
+              const altPath = vf.curvePoints
+                .map((pt, i) => `${i === 0 ? 'M' : 'L'} ${px(pt.lagM).toFixed(1)} ${py(pt.altGamma).toFixed(1)}`)
+                .join(' ');
+
+              return (
+                <div className="rounded border border-[#d4cdc0] dark:border-[#2a2a2a] bg-white dark:bg-[#121212] p-2">
+                  <svg
+                    viewBox={`0 0 ${vw} ${vh}`}
+                    className="w-full h-auto block"
+                    role="img"
+                    aria-label="Empirical and fitted kriging semivariogram"
+                  >
+                    <line x1={24} y1={vh - 18} x2={vw - 8} y2={vh - 18} stroke="#cbd5e1" strokeWidth={0.8} />
+                    <line x1={24} y1={10} x2={24} y2={vh - 18} stroke="#cbd5e1" strokeWidth={0.8} />
+                    <path
+                      d={altPath}
+                      fill="none"
+                      stroke="#94a3b8"
+                      strokeWidth={1.2}
+                      strokeDasharray="3 2.5"
+                    />
+                    <path
+                      d={activePath}
+                      fill="none"
+                      stroke={vf.kernel === 'gaussian' ? '#1d4e89' : '#b91c1c'}
+                      strokeWidth={2}
+                    />
+                    {vf.empiricalBins.map((bin, idx) => (
+                      <circle
+                        key={idx}
+                        cx={px(bin.lagM)}
+                        cy={py(bin.semivariance)}
+                        r={Math.min(4.2, 2.2 + Math.sqrt(bin.pairCount) * 0.45)}
+                        fill="#0f172a"
+                        fillOpacity={0.78}
+                        stroke="#ffffff"
+                        strokeWidth={0.7}
+                      />
+                    ))}
+                    <text x={26} y={13} fontSize="8" fill="#64748b" fontFamily="IBM Plex Mono, monospace">
+                      γ(h)
+                    </text>
+                    <text
+                      x={vw - 8}
+                      y={vh - 5}
+                      textAnchor="end"
+                      fontSize="8"
+                      fill="#64748b"
+                      fontFamily="IBM Plex Mono, monospace"
+                    >
+                      Lag h ({Math.round(maxLag)} m)
+                    </text>
+                  </svg>
+                  <div className="mt-1.5 flex items-center justify-between text-[10px] font-mono tabular-nums text-[#524d46] dark:text-[#a8a298]">
+                    <span>a = {vf.fittedRangeM.toFixed(0)} m</span>
+                    <span>c₀ = {vf.fittedNugget.toFixed(2)}</span>
+                    <span>c₁ = {vf.fittedSill.toFixed(2)}</span>
+                    <span>RMSE {vf.rmse.toFixed(2)}</span>
+                  </div>
+                </div>
+              );
+            })()}
+            <p className="text-[11px] text-[#645f57] dark:text-[#9c968d] leading-relaxed">
+              {(params.covarianceKernel ?? 'exponential') === 'exponential'
+                ? 'Exponential C(h)=exp(−h/a) captures sharp short-range plume fronts and rougher local gradients.'
+                : 'Gaussian C(h)=exp(−(h/a)²) enforces smooth diffusive continuity and tighter near-bore credible bounds.'}
+            </p>
+          </div>
         </div>
 
         {/* Interactive Field Intervention Tools (Add Bore / Draw PRB) */}
@@ -990,8 +1121,12 @@ export const SpatialSpdeModule: React.FC<SpatialSpdeModuleProps> = React.memo(({
           sourceNote={`Source: Telluris CLM Spatial Benchmark (${site.code} · ${site.country}) · Criteria: ${result.criterion.toFixed(3)} ${site.gwUnit}`}
           methodNote={
             mapView === 'equal_earth'
-              ? 'D3 Equal Earth (world-atlas 110m) · d3-contour 80%/90%/95% plume boundary CI bands'
-              : 'R inlabru/fmesher SPDE precision prior · Sequential alabaster-to-claret monograph ramp'
+              ? `D3 Equal Earth (world-atlas 110m) · ${
+                  result.covarianceKernel === 'gaussian' ? 'Gaussian (ν→∞)' : 'Exponential (ν=0.5)'
+                } variogram (a=${result.variogramFit.fittedRangeM.toFixed(0)} m)`
+              : `SPDE precision prior · ${
+                  result.covarianceKernel === 'gaussian' ? 'Gaussian (ν→∞)' : 'Exponential (ν=0.5)'
+                } covariance kernel (a=${result.variogramFit.fittedRangeM.toFixed(0)} m, R²=${result.variogramFit.rSquared.toFixed(2)})`
           }
           exportFilename={`fig_spde_${mapView}_${site.code.toLowerCase()}_r${params.roundT}`}
           receipt={receipt}

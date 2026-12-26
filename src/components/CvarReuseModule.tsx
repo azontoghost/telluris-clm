@@ -143,75 +143,8 @@ export const CvarReuseModule: React.FC<CvarReuseModuleProps> = React.memo(({
     [result, jurisdiction, deferredCopulaRho]
   );
 
-  // Smooth cubic-out animation state for operating point along the Pareto frontier when gamma changes
-  const [animNode, setAnimNode] = useState<{
-    gamma: number;
-    directCostAud: number;
-    cvarAud: number;
-    volReuseM3: number;
-    volEncapM3: number;
-    volLandfillM3: number;
-  }>(() => ({
-    gamma: result.currentNode.gamma,
-    directCostAud: result.currentNode.directCostAud,
-    cvarAud: result.currentNode.cvarAud,
-    volReuseM3: result.currentNode.volReuseM3,
-    volEncapM3: result.currentNode.volEncapM3,
-    volLandfillM3: result.currentNode.volLandfillM3,
-  }));
-  const animNodeRef = useRef(animNode);
-  animNodeRef.current = animNode;
-
-  useEffect(() => {
-    const target = {
-      gamma: result.currentNode.gamma,
-      directCostAud: result.currentNode.directCostAud,
-      cvarAud: result.currentNode.cvarAud,
-      volReuseM3: result.currentNode.volReuseM3,
-      volEncapM3: result.currentNode.volEncapM3,
-      volLandfillM3: result.currentNode.volLandfillM3,
-    };
-
-    const reducedMotion =
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (reducedMotion) {
-      setAnimNode(target);
-      return;
-    }
-
-    const start = { ...animNodeRef.current };
-    const durationMs = 280;
-    const t0 = performance.now();
-    let rafId = 0;
-
-    const tick = (now: number) => {
-      const u = Math.min(1, (now - t0) / durationMs);
-      // Smooth cubic-out settling curve matching cubic-bezier(0.16, 1, 0.3, 1)
-      const e = 1 - Math.pow(1 - u, 3);
-      setAnimNode({
-        gamma: start.gamma + (target.gamma - start.gamma) * e,
-        directCostAud: start.directCostAud + (target.directCostAud - start.directCostAud) * e,
-        cvarAud: start.cvarAud + (target.cvarAud - start.cvarAud) * e,
-        volReuseM3: start.volReuseM3 + (target.volReuseM3 - start.volReuseM3) * e,
-        volEncapM3: start.volEncapM3 + (target.volEncapM3 - start.volEncapM3) * e,
-        volLandfillM3: start.volLandfillM3 + (target.volLandfillM3 - start.volLandfillM3) * e,
-      });
-      if (u < 1) {
-        rafId = window.requestAnimationFrame(tick);
-      }
-    };
-
-    rafId = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(rafId);
-  }, [
-    result.currentNode.gamma,
-    result.currentNode.directCostAud,
-    result.currentNode.cvarAud,
-    result.currentNode.volReuseM3,
-    result.currentNode.volEncapM3,
-    result.currentNode.volLandfillM3,
-  ]);
+  // Direct binding to currentNode avoids 18x full-component rAF re-renders per option click
+  const animNode = result.currentNode;
 
   // Optional Play/Pause smooth gamma sweep across the Pareto frontier
   useEffect(() => {

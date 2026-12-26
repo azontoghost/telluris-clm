@@ -25,6 +25,7 @@ const DEFAULT_PARAMS: DigitalTwinParams = {
   pumpingRateM3Day: 80,
   remediationCutoffYr: 15,
   controlDecayHazard: 0.022,
+  mclRatchetRatePctYr: 0.0,
 };
 
 export const DigitalTwinModule: React.FC<DigitalTwinModuleProps> = React.memo(({
@@ -115,6 +116,13 @@ export const DigitalTwinModule: React.FC<DigitalTwinModuleProps> = React.memo(({
   const basePath = result.series
     .map(
       (s, i) => `${i === 0 ? 'M' : 'L'} ${xYr(s.year).toFixed(1)} ${yConc(s.baselineP50).toFixed(1)}`
+    )
+    .join(' ');
+
+  const ratchetCritPath = result.series
+    .map(
+      (s, i) =>
+        `${i === 0 ? 'M' : 'L'} ${xYr(s.year).toFixed(1)} ${yConc(s.effectiveCriterion).toFixed(1)}`
     )
     .join(' ');
 
@@ -258,6 +266,32 @@ export const DigitalTwinModule: React.FC<DigitalTwinModuleProps> = React.memo(({
             />
             <p className="text-[11px] text-[#645f57] dark:text-[#9c968d] mt-1">
               Annual hazard of institutional memory loss, title turnover, or cap inspection lapse.
+            </p>
+          </div>
+
+          <div>
+            <div className="flex items-baseline justify-between mb-1.5">
+              <label htmlFor="twin-ratchet" className="text-xs font-medium text-[#27272a] dark:text-[#e5e2dc]">
+                Regulatory MCL Ratcheting
+              </label>
+              <span className="font-mono tabular-nums text-xs font-semibold text-[#b91c1c] dark:text-[#f87171]">
+                {((params.mclRatchetRatePctYr ?? 0) * 100).toFixed(1)}% / yr
+              </span>
+            </div>
+            <input
+              id="twin-ratchet"
+              type="range"
+              min={0}
+              max={0.06}
+              step={0.005}
+              value={params.mclRatchetRatePctYr ?? 0}
+              onChange={(e) =>
+                setParams((p) => ({ ...p, mclRatchetRatePctYr: parseFloat(e.target.value) }))
+              }
+              className="sci-slider"
+            />
+            <p className="text-[11px] text-[#645f57] dark:text-[#9c968d] mt-1">
+              Stochastic statutory threshold tightening (e.g., EPA 4 ppt PFAS MCL drift over 50 yrs).
             </p>
           </div>
         </div>
@@ -482,6 +516,15 @@ export const DigitalTwinModule: React.FC<DigitalTwinModuleProps> = React.memo(({
                   stroke={PUB_COLORS.claret}
                   strokeWidth={0.75}
                 />
+                {(params.mclRatchetRatePctYr ?? 0) > 0 && (
+                  <path
+                    d={ratchetCritPath}
+                    fill="none"
+                    stroke={PUB_COLORS.terracotta}
+                    strokeWidth={1.6}
+                    strokeDasharray="3 2"
+                  />
+                )}
                 <text
                   x={W - pad.right - 69}
                   y={yConc(result.criterion) - 9}

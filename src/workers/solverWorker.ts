@@ -11,6 +11,17 @@ import {
   solveGlobalPortfolioAllocation,
   solveInverseRemediationDesign,
 } from '../models/novelDecisionEngine';
+import {
+  McmcTobitResult,
+  ReactiveTransportParams,
+  ReactiveTransportResult,
+  runMcmcTobitPosterior,
+  runReactiveTransportPde,
+} from '../models/reactiveTransportEngine';
+import {
+  runSobolTornadoAndMonteCarlo,
+  StressTestResult,
+} from '../models/sensitivityStress';
 
 export type SolverWorkerRequest =
   | {
@@ -32,11 +43,36 @@ export type SolverWorkerRequest =
         maxLiabilityK: number;
         maxCarbonTonnes: number;
       };
+    }
+  | {
+      id: number;
+      type: 'pde';
+      payload: ReactiveTransportParams;
+    }
+  | {
+      id: number;
+      type: 'mcmc';
+      payload: {
+        logObs: number[];
+        censored: boolean[];
+        nIter: number;
+      };
+    }
+  | {
+      id: number;
+      type: 'stress';
+      payload: {
+        site: BenchmarkSite;
+        jurisdiction: RegulatoryRuleGraph;
+      };
     };
 
 export type SolverWorkerResponse =
   | { id: number; type: 'portfolio'; result: GlobalPortfolioResult }
   | { id: number; type: 'inverse'; result: InverseDesignResult }
+  | { id: number; type: 'pde'; result: ReactiveTransportResult }
+  | { id: number; type: 'mcmc'; result: McmcTobitResult }
+  | { id: number; type: 'stress'; result: StressTestResult }
   | { id: number; type: 'error'; error: string };
 
 self.onmessage = (event: MessageEvent<SolverWorkerRequest>) => {
@@ -56,6 +92,22 @@ self.onmessage = (event: MessageEvent<SolverWorkerRequest>) => {
       const params: InverseDesignParams = msg.payload;
       const result = solveInverseRemediationDesign(params);
       const resp: SolverWorkerResponse = { id: msg.id, type: 'inverse', result };
+      self.postMessage(resp);
+    } else if (msg.type === 'pde') {
+      const result = runReactiveTransportPde(msg.payload);
+      const resp: SolverWorkerResponse = { id: msg.id, type: 'pde', result };
+      self.postMessage(resp);
+    } else if (msg.type === 'mcmc') {
+      const result = runMcmcTobitPosterior(
+        msg.payload.logObs,
+        msg.payload.censored,
+        msg.payload.nIter
+      );
+      const resp: SolverWorkerResponse = { id: msg.id, type: 'mcmc', result };
+      self.postMessage(resp);
+    } else if (msg.type === 'stress') {
+      const result = runSobolTornadoAndMonteCarlo(msg.payload.site, msg.payload.jurisdiction);
+      const resp: SolverWorkerResponse = { id: msg.id, type: 'stress', result };
       self.postMessage(resp);
     }
   } catch (err) {

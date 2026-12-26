@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Download, FileCode2 } from 'lucide-react';
+import { Download, FileCode2, Palette } from 'lucide-react';
 
 /** Harmonized Publication Figure Palette (Nature / Econometrica / FT style) */
 export const PUB_COLORS = {
@@ -22,11 +22,78 @@ export const PUB_COLORS = {
   heatRamp: [
     [239, 234, 224], // #efeae0
     [229, 204, 163], // #e5cca3
-    [217, 146, 82],  // #d99252
-    [181, 56, 60],   // #b5383c
-    [122, 22, 50],   // #7a1632
-    [59, 10, 28],    // #3b0a1c
+    [217, 146, 82], // #d99252
+    [181, 56, 60], // #b5383c
+    [122, 22, 50], // #7a1632
+    [59, 10, 28], // #3b0a1c
   ] as [number, number, number][],
+};
+
+type FigureFontMode = 'editorial' | 'latex' | 'technical';
+type FigurePaletteMode = 'monograph' | 'okabe_ito' | 'grayscale';
+type ExportDpi = 300 | 600;
+
+const FONT_CONFIG: Record<
+  FigureFontMode,
+  { label: string; titleFont: string; bodyFont: string; cssClass: string }
+> = {
+  editorial: {
+    label: 'Editorial Serif',
+    titleFont: '"Source Serif 4", Georgia, serif',
+    bodyFont: '"IBM Plex Sans", "Segoe UI", sans-serif',
+    cssClass: '',
+  },
+  latex: {
+    label: 'Classic LaTeX',
+    titleFont: 'Georgia, "Times New Roman", serif',
+    bodyFont: 'Georgia, "Times New Roman", serif',
+    cssClass: 'fig-font-latex',
+  },
+  technical: {
+    label: 'Technical Sans',
+    titleFont: '"IBM Plex Sans", "Segoe UI", sans-serif',
+    bodyFont: '"IBM Plex Mono", ui-monospace, monospace',
+    cssClass: 'fig-font-technical',
+  },
+};
+
+const PALETTE_CONFIG: Record<
+  FigurePaletteMode,
+  {
+    label: string;
+    cssClass: string;
+    canvasFilter: string;
+    kickerColor: string;
+    hairlineColor: string;
+    svgFilterDef: string;
+  }
+> = {
+  monograph: {
+    label: 'Monograph Claret',
+    cssClass: '',
+    canvasFilter: 'none',
+    kickerColor: PUB_COLORS.kickerGold,
+    hairlineColor: 'rgba(176, 141, 87, 0.65)',
+    svgFilterDef: '',
+  },
+  okabe_ito: {
+    label: 'Okabe-Ito Colorblind',
+    cssClass: 'fig-palette-okabe',
+    canvasFilter: 'hue-rotate(195deg) saturate(1.22) contrast(1.06)',
+    kickerColor: '#0072b2',
+    hairlineColor: 'rgba(0, 114, 178, 0.55)',
+    svgFilterDef:
+      '<filter id="tellurisPalette"><feColorMatrix type="hueRotate" values="195"/><feColorMatrix type="saturate" values="1.22"/></filter>',
+  },
+  grayscale: {
+    label: 'Print Grayscale',
+    cssClass: 'fig-palette-grayscale',
+    canvasFilter: 'grayscale(100%) contrast(1.12)',
+    kickerColor: '#334155',
+    hairlineColor: 'rgba(71, 85, 105, 0.5)',
+    svgFilterDef:
+      '<filter id="tellurisPalette"><feColorMatrix type="saturate" values="0"/></filter>',
+  },
 };
 
 interface EditorialFigureProps {
@@ -51,9 +118,8 @@ function escapeXml(text: string): string {
 }
 
 /**
- * Unified Publication Figure Frame (300 DPI PNG + Vector SVG exportable).
- * Always renders on pure white (#ffffff) inside a subtle recessed dark-mode plate mat so charts
- * drop cleanly into LaTeX PDFs/reports from either Charcoal Dark or Editorial Cream workbench themes.
+ * Unified Publication Figure Frame (300/600 DPI PNG + Vector SVG exportable)
+ * with custom Typography & Color-Palette Style Studio controls.
  */
 export const EditorialFigure: React.FC<EditorialFigureProps> = ({
   kicker,
@@ -67,14 +133,40 @@ export const EditorialFigure: React.FC<EditorialFigureProps> = ({
   children,
 }) => {
   const bodyRef = useRef<HTMLDivElement | null>(null);
+  const styleMenuRef = useRef<HTMLDivElement | null>(null);
   const [exporting, setExporting] = useState(false);
   const [hasSvg, setHasSvg] = useState(false);
+  const [styleOpen, setStyleOpen] = useState(false);
+  const [fontMode, setFontMode] = useState<FigureFontMode>('editorial');
+  const [paletteMode, setPaletteMode] = useState<FigurePaletteMode>('monograph');
+  const [exportDpi, setExportDpi] = useState<ExportDpi>(300);
 
   useEffect(() => {
     const container = bodyRef.current;
     if (!container) return;
     setHasSvg(Boolean(container.querySelector('svg')));
   }, [children]);
+
+  useEffect(() => {
+    if (!styleOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (styleMenuRef.current && !styleMenuRef.current.contains(e.target as Node)) {
+        setStyleOpen(false);
+      }
+    };
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setStyleOpen(false);
+    };
+    document.addEventListener('mousedown', onDocClick);
+    document.addEventListener('keydown', onEsc);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      document.removeEventListener('keydown', onEsc);
+    };
+  }, [styleOpen]);
+
+  const activeFont = FONT_CONFIG[fontMode];
+  const activePalette = PALETTE_CONFIG[paletteMode];
 
   const handleExportVectorSvg = () => {
     const container = bodyRef.current;
@@ -104,39 +196,41 @@ export const EditorialFigure: React.FC<EditorialFigureProps> = ({
 
     const innerContent = svgEl.innerHTML;
     const rightFooter = receipt ? `${methodNote}  ·  ${receipt}` : methodNote;
+    const filterAttr = activePalette.svgFilterDef ? ' filter="url(#tellurisPalette)"' : '';
 
     const wrappedSvg = `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${logicalW} ${logicalH}" width="${logicalW}" height="${logicalH}">
+  ${activePalette.svgFilterDef ? `<defs>${activePalette.svgFilterDef}</defs>` : ''}
   <rect x="0" y="0" width="${logicalW}" height="${logicalH}" fill="#ffffff" />
-  <text x="${padX}" y="30" fill="${PUB_COLORS.kickerGold}" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="9.5" font-weight="700" letter-spacing="1.4">${escapeXml(kicker.toUpperCase())}</text>
-  <text x="${padX}" y="54" fill="${PUB_COLORS.obsidian}" font-family="Source Serif 4, Georgia, serif" font-size="19" font-weight="700">${escapeXml(title)}</text>
-  <line x1="${padX}" y1="66" x2="${logicalW - padX}" y2="66" stroke="#b08d57" stroke-opacity="0.65" stroke-width="0.9" />
-  <text x="${padX}" y="85" fill="${PUB_COLORS.subtitle}" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="10.5">${escapeXml(subtitle.slice(0, 128))}</text>
-  <svg x="${padX}" y="${headerH}" width="${mediaDrawW}" height="${mediaDrawH}" viewBox="0 0 ${svgW} ${svgH}">
+  <text x="${padX}" y="30" fill="${activePalette.kickerColor}" font-family="${escapeXml(activeFont.bodyFont)}" font-size="9.5" font-weight="700" letter-spacing="1.4">${escapeXml(kicker.toUpperCase())}</text>
+  <text x="${padX}" y="54" fill="${PUB_COLORS.obsidian}" font-family="${escapeXml(activeFont.titleFont)}" font-size="19" font-weight="700">${escapeXml(title)}</text>
+  <line x1="${padX}" y1="66" x2="${logicalW - padX}" y2="66" stroke="${activePalette.kickerColor}" stroke-opacity="0.55" stroke-width="0.9" />
+  <text x="${padX}" y="85" fill="${PUB_COLORS.subtitle}" font-family="${escapeXml(activeFont.bodyFont)}" font-size="10.5">${escapeXml(subtitle.slice(0, 128))}</text>
+  <svg x="${padX}" y="${headerH}" width="${mediaDrawW}" height="${mediaDrawH}" viewBox="0 0 ${svgW} ${svgH}"${filterAttr}>
     ${innerContent}
   </svg>
   <line x1="${padX}" y1="${footerY - 14}" x2="${logicalW - padX}" y2="${footerY - 14}" stroke="#e2e8f0" stroke-width="0.8" />
-  <text x="${padX}" y="${footerY}" fill="${PUB_COLORS.footer}" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="8.5">${escapeXml(sourceNote)}</text>
-  <text x="${logicalW - padX}" y="${footerY}" text-anchor="end" fill="${PUB_COLORS.footer}" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="8.5">${escapeXml(rightFooter)}</text>
+  <text x="${padX}" y="${footerY}" fill="${PUB_COLORS.footer}" font-family="${escapeXml(activeFont.bodyFont)}" font-size="8.5">${escapeXml(sourceNote)}</text>
+  <text x="${logicalW - padX}" y="${footerY}" text-anchor="end" fill="${PUB_COLORS.footer}" font-family="${escapeXml(activeFont.bodyFont)}" font-size="8.5">${escapeXml(rightFooter)}</text>
 </svg>`;
 
     const blob = new Blob([wrappedSvg], { type: 'image/svg+xml;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `${exportFilename}_vector.svg`;
+    link.download = `${exportFilename}_${paletteMode}_vector.svg`;
     link.click();
     URL.revokeObjectURL(url);
   };
 
-  const handleExport300DpiPng = async () => {
+  const handleExportPng = async () => {
     const container = bodyRef.current;
     if (!container || exporting) return;
     setExporting(true);
 
     try {
       const logicalW = 860;
-      const scale = 3.0; // 2580px wide -> 300+ DPI at 8.6"
+      const scale = exportDpi === 600 ? 6.0 : 3.0;
       const padX = 36;
       const headerH = 104;
       const footerH = 44;
@@ -201,32 +295,37 @@ export const EditorialFigure: React.FC<EditorialFigureProps> = ({
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, logicalW, logicalH);
 
-      // 2. Top Header Band: antique-gold kicker
-      ctx.fillStyle = PUB_COLORS.kickerGold;
-      ctx.font = '700 9.5px "IBM Plex Sans", "Segoe UI", sans-serif';
+      // 2. Top Header Band
+      ctx.fillStyle = activePalette.kickerColor;
+      ctx.font = `700 9.5px ${activeFont.bodyFont}`;
       ctx.fillText(kicker.toUpperCase().split('').join('\u200A'), padX, 30);
 
-      // Main editorial serif title
+      // Main title
       ctx.fillStyle = PUB_COLORS.obsidian;
-      ctx.font = '700 19px "Source Serif 4", Georgia, serif';
+      ctx.font = `700 19px ${activeFont.titleFont}`;
       ctx.fillText(title, padX, 54);
 
-      // Full-width antique-gold hairline divider
-      ctx.strokeStyle = 'rgba(176, 141, 87, 0.65)';
+      // Hairline divider
+      ctx.strokeStyle = activePalette.hairlineColor;
       ctx.lineWidth = 0.85;
       ctx.beginPath();
       ctx.moveTo(padX, 66);
       ctx.lineTo(logicalW - padX, 66);
       ctx.stroke();
 
-      // Muted slate subtitle
+      // Subtitle
       ctx.fillStyle = PUB_COLORS.subtitle;
-      ctx.font = '400 10.5px "IBM Plex Sans", "Segoe UI", sans-serif';
+      ctx.font = `400 10.5px ${activeFont.bodyFont}`;
       ctx.fillText(subtitle.slice(0, 125), padX, 85);
 
-      // 3. Draw Figure Content
+      // 3. Draw Figure Content with optional palette filter
       if (mediaImg) {
+        ctx.save();
+        if (activePalette.canvasFilter !== 'none' && 'filter' in ctx) {
+          ctx.filter = activePalette.canvasFilter;
+        }
         ctx.drawImage(mediaImg, padX, headerH, mediaDrawW, mediaDrawH);
+        ctx.restore();
       }
 
       // 4. Bottom Micro-Footer
@@ -239,7 +338,7 @@ export const EditorialFigure: React.FC<EditorialFigureProps> = ({
       ctx.stroke();
 
       ctx.fillStyle = PUB_COLORS.footer;
-      ctx.font = '400 8.5px "IBM Plex Sans", sans-serif';
+      ctx.font = `400 8.5px ${activeFont.bodyFont}`;
       ctx.textAlign = 'left';
       ctx.fillText(sourceNote, padX, footerY);
       ctx.textAlign = 'right';
@@ -247,7 +346,7 @@ export const EditorialFigure: React.FC<EditorialFigureProps> = ({
       ctx.fillText(rightFooter, logicalW - padX, footerY);
 
       const link = document.createElement('a');
-      link.download = `${exportFilename}_300dpi.png`;
+      link.download = `${exportFilename}_${paletteMode}_${exportDpi}dpi.png`;
       link.href = outCanvas.toDataURL('image/png');
       link.click();
     } catch {
@@ -257,25 +356,120 @@ export const EditorialFigure: React.FC<EditorialFigureProps> = ({
     }
   };
 
+  const isCustomStyle = fontMode !== 'editorial' || paletteMode !== 'monograph' || exportDpi !== 300;
+
   return (
     <div className="dark:p-2 dark:bg-[#191919] dark:border dark:border-[#2a2a2a] dark:rounded-lg">
-      <section className="bg-white text-[#0f172a] border border-[#d6d3cb] dark:border-[#d6d3cb]/70 rounded-md overflow-hidden shadow-xs">
+      <section
+        className={`bg-white text-[#0f172a] border border-[#d6d3cb] dark:border-[#d6d3cb]/70 rounded-md overflow-hidden shadow-xs ${activeFont.cssClass}`}
+      >
         {/* Editorial Top Header Band */}
-        <div className="px-6 pt-5 pb-3.5">
-          <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="px-4 sm:px-6 pt-5 pb-3.5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0 flex-1">
               <div
                 className="text-[11px] font-bold uppercase tracking-[0.14em]"
-                style={{ color: PUB_COLORS.kickerGold }}
+                style={{ color: activePalette.kickerColor }}
               >
                 {kicker}
               </div>
-              <h3 className="font-editorial text-lg sm:text-[20px] font-bold text-[#0f172a] leading-snug mt-1">
+              <h3
+                className="text-lg sm:text-[20px] font-bold text-[#0f172a] leading-snug mt-1"
+                style={{ fontFamily: activeFont.titleFont }}
+              >
                 {title}
               </h3>
             </div>
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
               {toolbarRight}
+
+              {/* Figure Style Studio Popover */}
+              <div ref={styleMenuRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setStyleOpen((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium border rounded transition-colors whitespace-nowrap shrink-0 ${
+                    styleOpen || isCustomStyle
+                      ? 'text-white bg-[#0f172a] border-[#0f172a]'
+                      : 'text-[#0f172a] bg-[#f9f8f4] hover:bg-[#f1eee6] border-[#d6d3cb]'
+                  }`}
+                  title="Customize figure typography, colorblind/grayscale palette, and export DPI"
+                >
+                  <Palette className="w-3.5 h-3.5" />
+                  Style
+                </button>
+
+                {styleOpen && (
+                  <div className="absolute right-0 mt-1.5 w-64 rounded-lg border border-[#d6d3cb] bg-white text-[#0f172a] shadow-xl p-3 z-40 space-y-3 text-xs">
+                    <div>
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-[#64748b] mb-1.5">
+                        Typography Pairing
+                      </div>
+                      <div className="grid grid-cols-1 gap-1">
+                        {(Object.keys(FONT_CONFIG) as FigureFontMode[]).map((k) => (
+                          <button
+                            key={k}
+                            type="button"
+                            onClick={() => setFontMode(k)}
+                            className={`px-2.5 py-1.5 rounded text-left text-[11px] font-medium border ${
+                              fontMode === k
+                                ? 'bg-[#0f172a] text-white border-[#0f172a]'
+                                : 'bg-[#f9f8f4] text-[#0f172a] border-[#e2e8f0] hover:border-[#94a3b8]'
+                            }`}
+                          >
+                            {FONT_CONFIG[k].label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-[#64748b] mb-1.5">
+                        Color Palette Mode
+                      </div>
+                      <div className="grid grid-cols-1 gap-1">
+                        {(Object.keys(PALETTE_CONFIG) as FigurePaletteMode[]).map((k) => (
+                          <button
+                            key={k}
+                            type="button"
+                            onClick={() => setPaletteMode(k)}
+                            className={`px-2.5 py-1.5 rounded text-left text-[11px] font-medium border ${
+                              paletteMode === k
+                                ? 'bg-[#0f766e] text-white border-[#0f766e]'
+                                : 'bg-[#f9f8f4] text-[#0f172a] border-[#e2e8f0] hover:border-[#94a3b8]'
+                            }`}
+                          >
+                            {PALETTE_CONFIG[k].label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-[#64748b] mb-1.5">
+                        Raster Export Resolution
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {([300, 600] as ExportDpi[]).map((dpi) => (
+                          <button
+                            key={dpi}
+                            type="button"
+                            onClick={() => setExportDpi(dpi)}
+                            className={`px-2 py-1 rounded text-center font-mono text-[11px] font-semibold border ${
+                              exportDpi === dpi
+                                ? 'bg-[#9f1d35] text-white border-[#9f1d35]'
+                                : 'bg-[#f9f8f4] text-[#0f172a] border-[#e2e8f0] hover:border-[#94a3b8]'
+                            }`}
+                          >
+                            {dpi} DPI
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
               {hasSvg && (
                 <button
                   type="button"
@@ -289,21 +483,21 @@ export const EditorialFigure: React.FC<EditorialFigureProps> = ({
               )}
               <button
                 type="button"
-                onClick={handleExport300DpiPng}
+                onClick={handleExportPng}
                 disabled={exporting}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#0f172a] bg-[#f9f8f4] hover:bg-[#f1eee6] border border-[#d6d3cb] rounded transition-colors whitespace-nowrap shrink-0"
-                title="Render monograph figure at 300 DPI PNG"
+                title={`Render monograph figure at ${exportDpi} DPI PNG`}
               >
                 <Download className="w-3.5 h-3.5 text-[#9a7332]" />
-                {exporting ? 'Rendering…' : '300 DPI PNG'}
+                {exporting ? 'Rendering…' : `${exportDpi} DPI PNG`}
               </button>
             </div>
           </div>
 
-          {/* Crisp Full-Width Antique-Gold Hairline Divider */}
+          {/* Crisp Full-Width Hairline Divider */}
           <div
             className="w-full h-[1px] my-2.5"
-            style={{ backgroundColor: 'rgba(176, 141, 87, 0.65)' }}
+            style={{ backgroundColor: activePalette.hairlineColor }}
           />
 
           {/* Concise Muted-Slate Subtitle */}
@@ -311,12 +505,15 @@ export const EditorialFigure: React.FC<EditorialFigureProps> = ({
         </div>
 
         {/* Pure White Figure Body */}
-        <div ref={bodyRef} className="px-6 pb-4 bg-white">
+        <div
+          ref={bodyRef}
+          className={`px-4 sm:px-6 pb-4 bg-white overflow-x-auto ${activePalette.cssClass}`}
+        >
           {children}
         </div>
 
         {/* Bottom Micro-Footer */}
-        <div className="px-6 py-2.5 bg-[#f9f8f4] border-t border-[#d6d3cb]/70 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#64748b]">
+        <div className="px-4 sm:px-6 py-2.5 bg-[#f9f8f4] border-t border-[#d6d3cb]/70 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#64748b]">
           <span>{sourceNote}</span>
           <span className="flex items-center gap-2">
             <span>{methodNote}</span>

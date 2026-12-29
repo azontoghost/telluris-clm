@@ -5,6 +5,11 @@ edition = "2021"
 license = "Apache-2.0"
 authors = ["Samuel Asumadu Sarkodie <samuel.sarkodie@el99link.com>"]
 description = "High-performance Rust/WebAssembly reactive transport PDE and left-censored Tobit kernel for Telluris CLM."
+readme = "README.md"
+repository = "https://github.com/azontoghost/telluris-clm"
+homepage = "https://azontoghost.github.io/telluris-clm/"
+keywords = ["environmental", "groundwater", "pde", "tobit", "wasm"]
+categories = ["science", "simulation", "wasm"]
 
 [lib]
 crate-type = ["cdylib", "rlib"]

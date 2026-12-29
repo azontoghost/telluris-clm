@@ -2,7 +2,7 @@
 
 Copyright (c) 2026 El99Link Research and Technologies LTD, Kumasi, Ghana  
 Principal Investigator: Dr. Samuel Asumadu Sarkodie (ORCID: `0000-0001-5035-5983`)  
-Licensing Contact: `asumadusarkodiesamuel@yahoo.com`
+Licensing Contact: `info@el99link.com`
 
 ## 1. Dual-Licensing Scope (Core Web Workbench & Modeling Engines)
 The **Telluris CLM** web workbench and core modeling engines (`src/`, `cli/`) are dual-licensed:

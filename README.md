@@ -75,7 +75,7 @@ Optional environment variables in `.env` (see `.env.example`):
 }
 ```
 
-**Corresponding Author:** Samuel Asumadu Sarkodie · El99Link Research and Technologies LTD, Kumasi, Ghana · [asumadusarkodiesamuel@yahoo.com](mailto:asumadusarkodiesamuel@yahoo.com) · [ORCID: 0000-0001-5035-5983](https://orcid.org/0000-0001-5035-5983)
+**Corresponding Author:** Samuel Asumadu Sarkodie · El99Link Research and Technologies LTD, Kumasi, Ghana · [samuel.sarkodie@el99link.com](mailto:samuel.sarkodie@el99link.com) · [ORCID: 0000-0001-5035-5983](https://orcid.org/0000-0001-5035-5983)
 
 ---
 
@@ -91,4 +91,4 @@ Telluris CLM follows an asset-separated licensing matrix:
 | **Statistical & Econometric Packages** (`packages/telluris-python/`, `packages/telluris-r/`, `packages/telluris-wasm/`) | `Apache-2.0` | Open-core academic adoption with explicit patent protection and trademark reservation. |
 | **Harmonized Datasets & Benchmark Indices** (`benchmarks/`) | `CC BY-NC 4.0` | Attribution–NonCommercial; commercial firms require a Commercial Data License. |
 
-External contributions require a Contributor License Agreement (CLA) retaining El99Link Background IP ownership, and all El99Link and Telluris trademarks are reserved. For commercial licensing, contact `asumadusarkodiesamuel@yahoo.com`. See [LICENSE](LICENSE) and [COMMERCIAL_LICENSE.md](COMMERCIAL_LICENSE.md).
+External contributions require a Contributor License Agreement (CLA) retaining El99Link Background IP ownership, and all El99Link and Telluris trademarks are reserved. For commercial licensing, contact `info@el99link.com`. See [LICENSE](LICENSE) and [COMMERCIAL_LICENSE.md](COMMERCIAL_LICENSE.md).

@@ -30,7 +30,10 @@ jobs:
         run: npm test
 
       - name: Python parity tests
-        run: python -m unittest discover -s packages/telluris-python/tests -v
+        run: |
+          python -m pip install --upgrade pip
+          pip install scipy
+          python -m unittest discover -s packages/telluris-python/tests -v
 
       - name: Rust 2D & unstructured 3D FVM tests
         run: cargo test --manifest-path packages/telluris-wasm/Cargo.toml

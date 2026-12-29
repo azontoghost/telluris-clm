@@ -1,7 +1,7 @@
 Package: tellurisR
 Title: Causal-Stochastic Contaminated Land Decision Science
-Version: 2.0.0
-Authors@R: person("Samuel Asumadu", "Sarkodie", email = "asumadusarkodiesamuel@yahoo.com", role = c("aut", "cre"), comment = c(ORCID = "0000-0001-5035-5983"))
+Version: 4.1.0
+Authors@R: person("Samuel Asumadu", "Sarkodie", email = "samuel.sarkodie@el99link.com", role = c("aut", "cre"), comment = c(ORCID = "0000-0001-5035-5983"))
 Description: Split-conformal left-censored bounds, Tobit log-likelihood inference, and 2D reactive transport PDEs matching Telluris CLM.
 License: Apache License (>= 2)
 Encoding: UTF-8

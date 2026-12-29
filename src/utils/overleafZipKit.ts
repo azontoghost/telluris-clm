@@ -52,7 +52,7 @@ ${conformal.coverageCurve
 \\usepackage[margin=1in]{geometry}
 \\usepackage{amsmath,amssymb,booktabs,graphicx,hyperref}
 \\title{Causal-Stochastic Contaminated Land Decision Science: ${site.code} (${site.name})}
-\\author{Samuel Asumadu Sarkodie\\\\ \\small El99Link Research and Technologies LTD, Kumasi, Ghana\\\\ \\small \\href{mailto:asumadusarkodiesamuel@yahoo.com}{asumadusarkodiesamuel@yahoo.com} \\quad|\\quad ORCID: \\href{https://orcid.org/0000-0001-5035-5983}{0000-0001-5035-5983}}
+\\author{Samuel Asumadu Sarkodie\\\\ \\small El99Link Research and Technologies LTD, Kumasi, Ghana\\\\ \\small \\href{mailto:samuel.sarkodie@el99link.com}{samuel.sarkodie@el99link.com} \\quad|\\quad ORCID: \\href{https://orcid.org/0000-0001-5035-5983}{0000-0001-5035-5983}}
 \\date{\\today}
 
 \\begin{document}

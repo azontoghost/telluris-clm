@@ -350,6 +350,148 @@ pub fn run_unstructured_3d_transport(
     }
 }
 
+pub struct CoupledDecayChainSummary {
+    pub cell_count: usize,
+    pub parent_mass: f64,
+    pub daughter1_mass: f64,
+    pub daughter2_mass: f64,
+    pub terminal_sink_mass: f64,
+    pub prb_degraded_mass: f64,
+    pub mass_balance_rel_err: f64,
+    pub cfl_steps: usize,
+}
+
+/// Solves a coupled 3-species sequential reactive decay chain (Parent -> Daughter1 -> Daughter2)
+/// over an unstructured 3D polyhedral mesh with species-specific retardation factors and PRB sink.
+#[allow(clippy::too_many_arguments)]
+pub fn run_coupled_3d_decay_chain_fvm(
+    cells: &[Mesh3DCell],
+    velocity_x: f64,
+    dispersion: f64,
+    retardation: [f64; 3],
+    decay_rates: [f64; 3],
+    yield_12: f64,
+    yield_23: f64,
+    prb_rate_yr: f64,
+    years: f64,
+) -> CoupledDecayChainSummary {
+    let n = cells.len();
+    let v_x = velocity_x.max(0.5);
+    let disp = dispersion.max(0.2);
+    let r = [
+        retardation[0].max(1.0),
+        retardation[1].max(1.0),
+        retardation[2].max(1.0),
+    ];
+    let k = [
+        decay_rates[0].max(0.0),
+        decay_rates[1].max(0.0),
+        decay_rates[2].max(0.0),
+    ];
+    let y12 = yield_12.clamp(0.0, 1.0);
+    let y23 = yield_23.clamp(0.0, 1.0);
+    let prb_rate = prb_rate_yr.max(0.0);
+    let total_time = years.max(0.1);
+
+    let mut c1 = vec![0.0_f64; n];
+    let mut c2 = vec![0.0_f64; n];
+    let mut c3 = vec![0.0_f64; n];
+    let mut initial_mass = 0.0;
+    for (i, cell) in cells.iter().enumerate() {
+        if cell.is_source {
+            c1[i] = 100.0;
+            initial_mass += 100.0 * cell.volume * r[0];
+        }
+    }
+    let mut c1_next = c1.clone();
+    let mut c2_next = c2.clone();
+    let mut c3_next = c3.clone();
+
+    let min_r = r[0].min(r[1]).min(r[2]);
+    let max_k = k[0].max(k[1]).max(k[2]);
+    let mut max_rate = 1e-6_f64;
+    for cell in cells {
+        let mut out_rate = (max_k + if cell.is_prb { prb_rate } else { 0.0 }) / min_r;
+        for &(_j, area, dist) in &cell.neighbors {
+            out_rate += (v_x * area + disp * area / dist) / (cell.volume * min_r);
+        }
+        if out_rate > max_rate {
+            max_rate = out_rate;
+        }
+    }
+    let dt = (0.30 / max_rate).min(0.04);
+    let steps = (total_time / dt).ceil().max(1.0) as usize;
+    let step_dt = total_time / (steps as f64);
+
+    let mut terminal_sink_mass = 0.0;
+    let mut prb_degraded_mass = 0.0;
+
+    for _ in 0..steps {
+        for i in 0..n {
+            let cell = &cells[i];
+            let mut f1 = 0.0;
+            let mut f2 = 0.0;
+            let mut f3 = 0.0;
+            for &(j, area, dist) in &cell.neighbors {
+                let n_x = (cells[j].cx - cell.cx) / dist;
+                let v_n = v_x * n_x;
+                let a1 = if v_n >= 0.0 { v_n * c1[i] } else { v_n * c1[j] };
+                let a2 = if v_n >= 0.0 { v_n * c2[i] } else { v_n * c2[j] };
+                let a3 = if v_n >= 0.0 { v_n * c3[i] } else { v_n * c3[j] };
+                f1 += (disp * (c1[j] - c1[i]) / dist - a1) * area;
+                f2 += (disp * (c2[j] - c2[i]) / dist - a2) * area;
+                f3 += (disp * (c3[j] - c3[i]) / dist - a3) * area;
+            }
+            let prb_k = if cell.is_prb { prb_rate } else { 0.0 };
+            let dec1 = k[0] * c1[i];
+            let dec2 = k[1] * c2[i];
+            let dec3 = k[2] * c3[i];
+            let prb1 = prb_k * c1[i];
+            let prb2 = prb_k * c2[i];
+            let prb3 = prb_k * c3[i];
+
+            c1_next[i] = (c1[i] + (step_dt / r[0]) * (f1 / cell.volume - dec1 - prb1)).max(0.0);
+            c2_next[i] = (c2[i] + (step_dt / r[1]) * (f2 / cell.volume + y12 * dec1 - dec2 - prb2)).max(0.0);
+            c3_next[i] = (c3[i] + (step_dt / r[2]) * (f3 / cell.volume + y23 * dec2 - dec3 - prb3)).max(0.0);
+
+            let non_conserved_1 = (1.0 - y12) * dec1 + prb1;
+            let non_conserved_2 = (1.0 - y23) * dec2 + prb2;
+            let non_conserved_3 = dec3 + prb3;
+            terminal_sink_mass += step_dt * cell.volume * (non_conserved_1 + non_conserved_2 + non_conserved_3);
+            prb_degraded_mass += step_dt * cell.volume * (prb1 + prb2 + prb3);
+        }
+        std::mem::swap(&mut c1, &mut c1_next);
+        std::mem::swap(&mut c2, &mut c2_next);
+        std::mem::swap(&mut c3, &mut c3_next);
+    }
+
+    let mut parent_mass = 0.0;
+    let mut daughter1_mass = 0.0;
+    let mut daughter2_mass = 0.0;
+    for (i, cell) in cells.iter().enumerate() {
+        parent_mass += c1[i] * cell.volume * r[0];
+        daughter1_mass += c2[i] * cell.volume * r[1];
+        daughter2_mass += c3[i] * cell.volume * r[2];
+    }
+    let final_accounted = parent_mass + daughter1_mass + daughter2_mass + terminal_sink_mass;
+    let mass_balance_rel_err = if initial_mass > 0.0 {
+        (final_accounted - initial_mass).abs() / initial_mass
+    } else {
+        0.0
+    };
+
+    CoupledDecayChainSummary {
+        cell_count: n,
+        parent_mass,
+        daughter1_mass,
+        daughter2_mass,
+        terminal_sink_mass,
+        prb_degraded_mass,
+        mass_balance_rel_err,
+        cfl_steps: steps,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -390,5 +532,42 @@ mod tests {
         assert!(with_prb.prb_mass_degraded > 0.0);
         assert!(with_prb.total_mass < no_prb.total_mass);
         assert!(with_prb.receptor_conc <= no_prb.receptor_conc);
+    }
+
+    #[test]
+    fn test_coupled_3d_decay_chain_daughter_ingrowth() {
+        let mesh = build_unstructured_3d_fault_mesh(12, 8, 3);
+        let res = run_coupled_3d_decay_chain_fvm(
+            &mesh,
+            14.0,
+            6.0,
+            [1.6, 1.3, 1.1],
+            [0.35, 0.20, 0.08],
+            0.85,
+            0.80,
+            0.5,
+            4.0,
+        );
+        assert!(res.daughter1_mass > 0.0, "daughter1={}", res.daughter1_mass);
+        assert!(res.daughter2_mass > 0.0, "daughter2={}", res.daughter2_mass);
+        assert!(res.prb_degraded_mass > 0.0);
+        assert!(res.parent_mass >= 0.0);
+    }
+
+    #[test]
+    fn test_coupled_3d_decay_chain_mass_balance() {
+        let mesh = build_unstructured_3d_fault_mesh(10, 8, 3);
+        let res = run_coupled_3d_decay_chain_fvm(
+            &mesh,
+            10.0,
+            4.0,
+            [1.0, 1.0, 1.0],
+            [0.30, 0.15, 0.05],
+            1.0,
+            1.0,
+            0.0,
+            3.0,
+        );
+        assert!(res.mass_balance_rel_err < 1e-9, "rel_err={}", res.mass_balance_rel_err);
     }
 }

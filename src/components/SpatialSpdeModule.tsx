@@ -4,7 +4,8 @@ import { CovarianceKernel, PrbBarrier, solveSpatialSpde, SpdeLayerMode, SpdePara
 import { MathEquation } from './MathEquation';
 import { EditorialFigure, PUB_COLORS } from './EditorialFigure';
 import { SpdeEqualEarthOverlay } from './SpdeEqualEarthOverlay';
-import { Crosshair, Globe2, Grid, MapPinPlus, Pause, Play, RotateCcw, Shield, Trash2 } from 'lucide-react';
+import { buildSpatialExceedanceGeoJson, downloadGeoJson } from '../utils/gisExport';
+import { Crosshair, Download, Globe2, Grid, MapPinPlus, Pause, Play, RotateCcw, Shield, SlidersHorizontal, Trash2 } from 'lucide-react';
 
 interface SpatialSpdeModuleProps {
   site: BenchmarkSite;
@@ -113,6 +114,7 @@ export const SpatialSpdeModule: React.FC<SpatialSpdeModuleProps> = React.memo(({
   const [showWells, setShowWells] = useState(true);
   const [showCriterionContour, setShowCriterionContour] = useState(true);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [splitScrubberPct, setSplitScrubberPct] = useState<number | null>(null);
   const [probe, setProbe] = useState<{
     xM: number;
     yM: number;
@@ -1131,38 +1133,105 @@ export const SpatialSpdeModule: React.FC<SpatialSpdeModuleProps> = React.memo(({
           exportFilename={`fig_spde_${mapView}_${site.code.toLowerCase()}_r${params.roundT}`}
           receipt={receipt}
           toolbarRight={
-            <div
-              role="group"
-              aria-label="SPDE Map View Mode"
-              className="inline-flex items-center p-0.5 bg-[#f9f8f4] border border-[#d6d3cb] rounded"
-            >
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={() => setMapView('equal_earth')}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-xs transition-colors whitespace-nowrap shrink-0 ${
-                  mapView === 'equal_earth'
-                    ? 'bg-[#0f172a] text-white'
-                    : 'text-[#475569] hover:text-[#0f172a]'
+                onClick={() => setSplitScrubberPct((p) => (p === null ? 50 : null))}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded border transition-colors whitespace-nowrap shrink-0 ${
+                  splitScrubberPct !== null
+                    ? 'bg-[#0f766e] text-white border-[#0f766e]'
+                    : 'bg-[#f9f8f4] text-[#475569] border-[#d6d3cb] hover:text-[#0f172a]'
                 }`}
+                title="Compare Unmitigated vs. PRB-Mitigated plume footprint"
               >
-                <Globe2 className="w-3.5 h-3.5" />
-                D3 Equal Earth CI
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                PRB Split
               </button>
               <button
                 type="button"
-                onClick={() => setMapView('local_canvas')}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-xs transition-colors whitespace-nowrap shrink-0 ${
-                  mapView === 'local_canvas'
-                    ? 'bg-[#0f172a] text-white'
-                    : 'text-[#475569] hover:text-[#0f172a]'
-                }`}
+                onClick={() => {
+                  const fc = buildSpatialExceedanceGeoJson({
+                    site,
+                    grid: result.meanGrid,
+                    cols: result.cols,
+                    rows: result.rows,
+                    widthM: result.widthM,
+                    heightM: result.heightM,
+                    criterion: result.criterion,
+                    layerLabel: layer,
+                  });
+                  downloadGeoJson(fc, `${site.code}_spde_${layer}.geojson`);
+                }}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded border border-[#d6d3cb] bg-[#f9f8f4] text-[#0f172a] hover:border-[#b91c1c] transition-colors whitespace-nowrap shrink-0"
+                title="Export WGS84 GeoJSON polygons and wells for QGIS / ArcGIS"
               >
-                <Grid className="w-3.5 h-3.5" />
-                Local Grid &amp; PRB
+                <Download className="w-3.5 h-3.5" />
+                GeoJSON
               </button>
+              <div
+                role="group"
+                aria-label="SPDE Map View Mode"
+                className="inline-flex items-center p-0.5 bg-[#f9f8f4] border border-[#d6d3cb] rounded"
+              >
+                <button
+                  type="button"
+                  onClick={() => setMapView('equal_earth')}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-xs transition-colors whitespace-nowrap shrink-0 ${
+                    mapView === 'equal_earth'
+                      ? 'bg-[#0f172a] text-white'
+                      : 'text-[#475569] hover:text-[#0f172a]'
+                  }`}
+                >
+                  <Globe2 className="w-3.5 h-3.5" />
+                  D3 Equal Earth CI
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMapView('local_canvas')}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-xs transition-colors whitespace-nowrap shrink-0 ${
+                    mapView === 'local_canvas'
+                      ? 'bg-[#0f172a] text-white'
+                      : 'text-[#475569] hover:text-[#0f172a]'
+                  }`}
+                >
+                  <Grid className="w-3.5 h-3.5" />
+                  Local Grid &amp; PRB
+                </button>
+              </div>
             </div>
           }
         >
+          {splitScrubberPct !== null && (
+            <div className="mb-3 p-2.5 rounded border border-[#0f766e]/40 bg-[#f0fdfa] dark:bg-[#0d2220] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-3 font-mono tabular-nums">
+                <span className="text-[#991b1b] dark:text-[#fca5a5] font-semibold">
+                  Unmitigated: {result.unmitigatedAreaExceedM2.toLocaleString()} m²
+                </span>
+                <span className="text-[#645f57]">vs.</span>
+                <span className="text-[#0f766e] dark:text-[#34d399] font-semibold">
+                  PRB Active: {result.plumeAreaExceedM2.toLocaleString()} m²
+                </span>
+                <span className="text-[#524d46] dark:text-[#a8a298]">
+                  (Blended: {Math.round(result.unmitigatedAreaExceedM2 * (1 - splitScrubberPct / 100) + result.plumeAreaExceedM2 * (splitScrubberPct / 100)).toLocaleString()} m²)
+                </span>
+              </div>
+              <div className="flex items-center gap-2 min-w-[180px]">
+                <span className="font-mono text-[10px] text-[#524d46] dark:text-[#a8a298]">0%</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={splitScrubberPct}
+                  onChange={(e) => setSplitScrubberPct(Number(e.target.value))}
+                  aria-label="Before and after PRB split scrubber"
+                  className="sci-slider"
+                />
+                <span className="font-mono text-[10px] text-[#0f766e] dark:text-[#34d399] font-semibold">
+                  {splitScrubberPct}%
+                </span>
+              </div>
+            </div>
+          )}
           {mapView === 'equal_earth' ? (
             <SpdeEqualEarthOverlay
               site={site}

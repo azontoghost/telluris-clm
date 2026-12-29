@@ -152,11 +152,13 @@ import {
   NarrativePreset,
   NarrativePresetId,
 } from './utils/reproducibility';
+import { decodeScenarioPermalink, encodeScenarioPermalink } from './utils/permalinkCodec';
 import {
   Activity,
   BookOpenCheck,
   Briefcase,
   Calculator,
+  Check,
   ChevronDown,
   Cloud,
   Command,
@@ -243,10 +245,11 @@ function parseInitialQuery(): {
     };
   }
   const sp = new URLSearchParams(window.location.search);
-  const qMod = sp.get('module') as ActiveModuleId | null;
-  const qSite = sp.get('site') as BenchmarkSiteId | null;
-  const qJur = sp.get('jur') as JurisdictionId | null;
-  const qPreset = sp.get('preset') as NarrativePresetId | null;
+  const hashState = decodeScenarioPermalink(window.location.hash);
+  const qMod = (hashState?.module ?? sp.get('module')) as ActiveModuleId | null;
+  const qSite = (hashState?.siteId ?? sp.get('site')) as BenchmarkSiteId | null;
+  const qJur = (hashState?.jurisdictionId ?? sp.get('jur')) as JurisdictionId | null;
+  const qPreset = (hashState?.presetId ?? sp.get('preset')) as NarrativePresetId | null;
   const readOnly = sp.get('view') === 'readonly';
   const rawAudit = sp.get('audit');
   let auditReadings: string | null = null;
@@ -291,6 +294,7 @@ export default function App() {
   const [presetId, setPresetId] = useState<NarrativePresetId>(initial.presetId);
   const [presetRevision, setPresetRevision] = useState<number>(initial.presetId !== 'baseline' ? 1 : 0);
   const [isReadOnlyView, setIsReadOnlyView] = useState<boolean>(initial.readOnly);
+  const [linkCopied, setLinkCopied] = useState<boolean>(false);
 
   const [cascadeState, setCascadeState] = useState<CrossModelCascadeState>(INITIAL_CASCADE_STATE);
 
@@ -529,6 +533,7 @@ export default function App() {
         target &&
         (target.tagName === 'INPUT' ||
           target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
           target.isContentEditable);
 
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -541,11 +546,16 @@ export default function App() {
         } else {
           handleUndo();
         }
+      } else if (!isEditing && !e.metaKey && !e.ctrlKey && !e.altKey && /^[1-9]$/.test(e.key)) {
+        const idx = Number(e.key) - 1;
+        if (NAV_ITEMS[idx]) {
+          navigateModule(NAV_ITEMS[idx].id);
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleUndo, handleRedo]);
+  }, [handleUndo, handleRedo, navigateModule]);
 
   // Synchronize workbench state to URL query parameters for shareable scenario links
   useEffect(() => {
@@ -1250,6 +1260,28 @@ export default function App() {
                 </div>
               )}
             </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                const hash = encodeScenarioPermalink({
+                  siteId,
+                  jurisdictionId,
+                  module: activeModule,
+                  presetId,
+                  personaMode,
+                });
+                const url = `${window.location.origin}${window.location.pathname}${hash}`;
+                window.history.replaceState(null, '', hash);
+                navigator.clipboard?.writeText(url).catch(() => {});
+                setLinkCopied(true);
+                window.setTimeout(() => setLinkCopied(false), 2000);
+              }}
+              title="Copy shareable scenario permalink"
+              className="p-2 rounded-md border border-[#cfc8bc] dark:border-[#2e2e2e] bg-[#f8f5ef] dark:bg-[#1a1a1a] hover:border-[#b91c1c] transition-colors cursor-pointer"
+            >
+              {linkCopied ? <Check className="w-3.5 h-3.5 text-[#0f766e]" /> : <Link2 className="w-3.5 h-3.5" />}
+            </button>
 
             <button
               type="button"

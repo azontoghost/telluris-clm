@@ -1,0 +1,48 @@
+{
+  "version": "4.1.1",
+  "doi": "10.5281/zenodo.25755474",
+  "description": "Open Contaminated-Land Decision-Science & Conformal Certification Benchmark Leaderboard",
+  "benchmarks": [
+    {
+      "id": "ogata_banks_1961_reactive",
+      "name": "Ogata-Banks (1961) Reactive Transport PDE (dx=1.0m, R=2.0, lam=0.05/yr)",
+      "metric": "Relative L2 Error (%)",
+      "telluris_v4": 2.59,
+      "unit": "%"
+    },
+    {
+      "id": "scipy_highs_cvar_lp",
+      "name": "Rockafellar-Uryasev DRO-CVaR LP vs. SciPy HiGHS (gamma >= 0.08)",
+      "metric": "Max Relative Objective Difference (%)",
+      "telluris_v4": 1.6e-14,
+      "unit": "%"
+    },
+    {
+      "id": "mc_75pct_censoring_t25",
+      "name": "2D Monte Carlo Stress (75% Left-Censoring, Student-t df=2.5, target 95%)",
+      "metric": "Out-of-Sample Coverage (%)",
+      "telluris_conformal": 96.3,
+      "tobit_mle": 91.7,
+      "half_lor": 82.5,
+      "unit": "%"
+    },
+    {
+      "id": "aci_clm_50yr_drift",
+      "name": "50-Year Stewardship Drift (Climate Recharge + Cap Decay, target 90%)",
+      "metric": "Cumulative Coverage (%)",
+      "telluris_aci_clm": 92.0,
+      "static_conformal": 78.0,
+      "unit": "%"
+    },
+    {
+      "id": "epa_wqp_nc_arsenic_holdout",
+      "name": "Live US EPA WQP / USGS NC Groundwater Arsenic (N=294, 43.9% Non-Detects)",
+      "metric": "Chronological Temporal Holdout Coverage (%)",
+      "aci_90_target": 90.5,
+      "aci_95_target": 95.2,
+      "split_conformal_90": 95.9,
+      "split_conformal_95": 99.3,
+      "unit": "%"
+    }
+  ]
+}

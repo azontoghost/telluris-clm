@@ -29,6 +29,15 @@ import {
 } from '../src/utils/auditCertificate';
 import { queryGroundedCopilot } from '../src/utils/regulatoryCopilot';
 import {
+  runCovariateShiftFederatedConformal,
+  runSobolSensitivity,
+} from '../src/models/sobolAndDecayChain';
+import { buildSpatialExceedanceGeoJson } from '../src/utils/gisExport';
+import {
+  decodeScenarioPermalink,
+  encodeScenarioPermalink,
+} from '../src/utils/permalinkCodec';
+import {
   computeSpatialConformalMap,
   runMultiPfasCoTransport,
 } from '../src/models/spatialConformalAndMixture';
@@ -515,4 +524,65 @@ test('24. Regulatory Filing Dossier ZIP: emits valid verified archive with SHA-2
   assert.equal(res.verified, true);
   assert.ok(res.bytes.length > 500);
   assert.equal(res.digestHex.length, 64);
+});
+
+test('25. Global Sobol Sensitivity: valid first-order and total-effect indices and dominant driver', () => {
+  const res = runSobolSensitivity(site, jur, 24);
+  assert.equal(res.drivers.length, 4);
+  assert.ok(res.dominantDriver.length > 0);
+  for (const d of res.drivers) {
+    assert.ok(d.firstOrderSi >= 0 && d.firstOrderSi <= 1);
+    assert.ok(d.totalEffectSTi >= d.firstOrderSi && d.totalEffectSTi <= 1);
+  }
+});
+
+test('26. Covariate-Shift Federated Conformal: importance weights yield valid ESS and coverage', () => {
+  const res = runCovariateShiftFederatedConformal({
+    targetSiteId: 'site_afff_pfas',
+    alpha: 0.05,
+    privacyEpsilonDp: 2.0,
+  });
+  assert.ok(res.effectiveSampleSize > 10 && res.effectiveSampleSize <= res.pooledSketches);
+  assert.ok(res.weightedConformalQuantile > 0);
+  assert.ok(res.weightedEmpiricalCoverage >= 0.80);
+});
+
+test('27. RFC 7946 GeoJSON Export: produces valid WGS84 FeatureCollection with wells and exceedance cells', () => {
+  const spde = solveSpatialSpde(site, jur, {
+    roundT: 7,
+    velocityMYr: 18,
+    bearingDeg: 45,
+    anisotropyRatio: 4,
+    decayRateYr: 0.02,
+    hurdleWeight: 0.85,
+  });
+  const fc = buildSpatialExceedanceGeoJson({
+    site,
+    grid: spde.meanGrid,
+    cols: spde.cols,
+    rows: spde.rows,
+    widthM: spde.widthM,
+    heightM: spde.heightM,
+    criterion: spde.criterion,
+    layerLabel: 'mean',
+  });
+  assert.equal(fc.type, 'FeatureCollection');
+  assert.ok(fc.features.some((f) => f.geometry.type === 'Point'));
+  assert.ok(fc.features.some((f) => f.geometry.type === 'Polygon'));
+});
+
+test('28. Shareable Permalink Codec: lossless round-trip and malformed hash safety', () => {
+  const hash = encodeScenarioPermalink({
+    siteId: 'site_cape_fear_pfas',
+    jurisdictionId: 'us_epa',
+    module: 'spde',
+    presetId: 'baseline',
+    personaMode: 'executive',
+  });
+  assert.ok(hash.startsWith('#s='));
+  const decoded = decodeScenarioPermalink(hash);
+  assert.equal(decoded?.siteId, 'site_cape_fear_pfas');
+  assert.equal(decoded?.jurisdictionId, 'us_epa');
+  assert.equal(decoded?.module, 'spde');
+  assert.equal(decodeScenarioPermalink('#s=!!!invalid!!!'), null);
 });

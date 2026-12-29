@@ -1,4 +1,8 @@
-# Telluris CLM v4.0
+# Telluris CLM v4.1
+
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25755474.svg)](https://doi.org/10.5281/zenodo.25755474)
+[![Concept DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25755473.svg)](https://doi.org/10.5281/zenodo.25755473)
+[![crates.io](https://img.shields.io/crates/v/telluris_wasm.svg)](https://crates.io/crates/telluris_wasm)
 
 **Causal-Stochastic Contaminated Land Decision Science Workbench & Polyglot Scientific Suite**
 
@@ -66,12 +70,13 @@ Optional environment variables in `.env` (see `.env.example`):
 
 ```bibtex
 @software{sarkodie2026telluris,
-  title   = {Telluris CLM v4.0.0: Causal-Stochastic Contaminated Land Decision Science Workbench},
+  title   = {Telluris CLM: Causal-Stochastic Contaminated Land Decision Science Workbench},
   author  = {Sarkodie, Samuel Asumadu},
   year    = {2026},
-  version = {4.0.0},
-  url     = {https://github.com/azontoghost/telluris-clm},
-  note    = {El99Link Research and Technologies LTD, Kumasi, Ghana; ORCID: 0000-0001-5035-5983}
+  version = {4.1.1},
+  doi     = {10.5281/zenodo.25755474},
+  url     = {https://doi.org/10.5281/zenodo.25755474},
+  note    = {Concept DOI: 10.5281/zenodo.25755473; GitHub: https://github.com/azontoghost/telluris-clm; El99Link Research and Technologies LTD, Kumasi, Ghana; ORCID: 0000-0001-5035-5983}
 }
 ```
 

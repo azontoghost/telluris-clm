@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+message: "If you use Telluris CLM in academic or regulatory work, please cite it using the metadata below."
+title: "Telluris CLM: Causal-Stochastic Contaminated Land Decision Science Workbench"
+version: 4.1.1
+date-released: 2026-12-29
+doi: 10.5281/zenodo.25755474
+url: "https://github.com/azontoghost/telluris-clm"
+repository-code: "https://github.com/azontoghost/telluris-clm"
+license: AGPL-3.0-or-later
+authors:
+  - family-names: Sarkodie
+    given-names: Samuel Asumadu
+    email: samuel.sarkodie@el99link.com
+    affiliation: "El99Link Research and Technologies LTD, Kumasi, Ghana"
+    orcid: "https://orcid.org/0000-0001-5035-5983"
+keywords:
+  - contaminated land
+  - conformal prediction
+  - adaptive conformal inference
+  - left-censoring
+  - reactive transport
+  - distributionally robust CVaR
+  - inverse design

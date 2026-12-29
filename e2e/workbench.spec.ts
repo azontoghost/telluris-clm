@@ -40,7 +40,7 @@ test.describe('Telluris CLM Workbench E2E & Visual Regression', () => {
     await expect(page.getByText('Live Data & WQP')).toBeVisible();
 
     await page.getByRole('button', { name: 'Atlas' }).first().click();
-    await expect(page.locator('main svg').first()).toBeVisible();
+    await expect(page.locator('main svg:visible').first()).toBeVisible();
 
     expect(errors).toEqual([]);
   });

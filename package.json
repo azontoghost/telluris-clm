@@ -19,6 +19,7 @@
   "dependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",
     "@google/genai": "^2.4.0",
+    "@noble/post-quantum": "^0.8.2",
     "@tailwindcss/vite": "^4.3.3",
     "@types/d3-contour": "^3.0.6",
     "@types/d3-geo": "^3.1.1",

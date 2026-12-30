@@ -101,6 +101,8 @@ interface CommandPaletteModalProps {
   onOpenExecutiveClosure?: (
     tab?: 'liability' | 'gantt' | 'visl' | 'audit_tracker' | 'tradeoff' | 'plate_composer'
   ) => void;
+  onOpenPrivacyCenter?: (tab?: 'overview' | 'controls' | 'quantum_shield') => void;
+  onOpenDataManagement?: (tab?: 'inventory' | 'vault' | 'backup' | 'erasure') => void;
   whatIfDockOpen?: boolean;
   onToggleWhatIfDock?: () => void;
   focusedMode?: boolean;
@@ -157,6 +159,8 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   onOpenFieldDeliverables,
   onOpenSubsurface3d,
   onOpenExecutiveClosure,
+  onOpenPrivacyCenter,
+  onOpenDataManagement,
   whatIfDockOpen = false,
   onToggleWhatIfDock,
   focusedMode = false,
@@ -625,6 +629,54 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
               detail: 'Compose 1×2 or 2×2 journal plates with (a)–(d) labels, scale bar & SVG/300-DPI PNG',
               icon: <FileCode2 className="w-3.5 h-3.5 text-[#9f1d35]" />,
               run: () => onOpenExecutiveClosure('plate_composer'),
+            },
+          ]
+        : []),
+      ...(onOpenPrivacyCenter
+        ? [
+            {
+              id: 'cmd-privacy-center',
+              category: 'Privacy & Security',
+              label: 'Privacy & Quantum Security Center',
+              detail: 'Data boundary map, strictly local-only mode, PII redaction & retention settings',
+              icon: <ShieldCheck className="w-3.5 h-3.5 text-[#0f766e]" />,
+              run: () => onOpenPrivacyCenter('overview'),
+            },
+            {
+              id: 'cmd-quantum-selftest',
+              category: 'Privacy & Security',
+              label: 'Run Post-Quantum & Anti-Hacking Shield Self-Test',
+              detail: 'Live NIST FIPS 203 ML-KEM-1024, FIPS 204 ML-DSA-87, AES-256-GCM & SHA-512 checks',
+              icon: <ShieldCheck className="w-3.5 h-3.5 text-[#b91c1c]" />,
+              run: () => onOpenPrivacyCenter('quantum_shield'),
+            },
+          ]
+        : []),
+      ...(onOpenDataManagement
+        ? [
+            {
+              id: 'cmd-data-inventory',
+              category: 'Privacy & Security',
+              label: 'Data Management & Storage Inventory',
+              detail: 'Inspect local storage footprint, export categories, or apply retention pruning',
+              icon: <Database className="w-3.5 h-3.5 text-[#1d4e89]" />,
+              run: () => onOpenDataManagement('inventory'),
+            },
+            {
+              id: 'cmd-quantum-vault',
+              category: 'Privacy & Security',
+              label: 'Post-Quantum Encrypted Vault & Sealed Backup',
+              detail: 'Encrypt sensitive local records with AES-256-GCM or export ML-DSA-87 signed archives',
+              icon: <Database className="w-3.5 h-3.5 text-[#9a7332]" />,
+              run: () => onOpenDataManagement('vault'),
+            },
+            {
+              id: 'cmd-gdpr-erasure',
+              category: 'Privacy & Security',
+              label: 'Cloud Data Export & Right to Erasure (GDPR Art. 17)',
+              detail: 'Export or permanently delete cloud Firestore dossiers and local browser records',
+              icon: <Database className="w-3.5 h-3.5 text-[#b91c1c]" />,
+              run: () => onOpenDataManagement('erasure'),
             },
           ]
         : []),

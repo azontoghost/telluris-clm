@@ -26,6 +26,7 @@ import {
 } from 'firebase/firestore';
 import { BenchmarkSiteId, JurisdictionId } from '../data/benchmarks';
 import { ActiveModuleId, NarrativePresetId } from '../utils/reproducibility';
+import { loadPrivacySettings } from '../utils/privacyStore';
 
 const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {};
 
@@ -187,7 +188,7 @@ export async function upsertUserWorkspaceProfile(params: {
   preferredPersona: 'research' | 'executive';
   preferredTheme: 'dark' | 'cream';
 }): Promise<void> {
-  if (!db || !auth) return;
+  if (!db || !auth || loadPrivacySettings().strictlyLocalOnly) return;
   const user = auth.currentUser;
   if (!user || !user.emailVerified) return;
   const uid = sanitizeId(user.uid);
@@ -301,6 +302,9 @@ export async function createSavedScenario(input: {
   if (!db || !auth) {
     throw new Error('Cloud workspace is offline.');
   }
+  if (loadPrivacySettings().strictlyLocalOnly) {
+    throw new Error('Strictly Local-Only privacy mode is enabled. Disable it in Privacy Center to save to cloud.');
+  }
   const user = auth.currentUser;
   if (!user || !user.emailVerified) {
     throw new Error('Verified Google sign-in is required to save cloud scenarios.');
@@ -401,7 +405,7 @@ export interface CloudFirmBrandingPayload {
 export async function saveFirmBrandingToCloud(
   config: CloudFirmBrandingPayload
 ): Promise<boolean> {
-  if (!db || !auth) return false;
+  if (!db || !auth || loadPrivacySettings().strictlyLocalOnly) return false;
   const user = auth.currentUser;
   if (!user || !user.emailVerified) return false;
   const uid = sanitizeId(user.uid);
@@ -461,7 +465,7 @@ export async function syncSiteTimelineToCloud(
   roundsJson: string,
   roundCount: number
 ): Promise<boolean> {
-  if (!db || !auth) return false;
+  if (!db || !auth || loadPrivacySettings().strictlyLocalOnly) return false;
   const user = auth.currentUser;
   if (!user || !user.emailVerified) return false;
   const uid = sanitizeId(user.uid);
@@ -499,3 +503,110 @@ export async function loadSiteTimelineFromCloud(
     handleFirestoreError(error, OperationType.GET, path);
   }
 }
+
+export interface CloudDataInventorySummary {
+  signedIn: boolean;
+  emailVerified: boolean;
+  hasProfile: boolean;
+  hasFirmBranding: boolean;
+  savedScenarioCount: number;
+  siteTimelineCount: number;
+}
+
+export async function getUserCloudDataInventory(): Promise<CloudDataInventorySummary> {
+  if (!db || !auth || !auth.currentUser) {
+    return {
+      signedIn: false,
+      emailVerified: false,
+      hasProfile: false,
+      hasFirmBranding: false,
+      savedScenarioCount: 0,
+      siteTimelineCount: 0,
+    };
+  }
+  const user = auth.currentUser;
+  const uid = sanitizeId(user.uid);
+  const [profileSnap, brandingSnap, scenariosSnap, timelinesSnap] = await Promise.all([
+    getDoc(doc(db, 'users', uid)),
+    getDoc(doc(db, 'firm_branding', uid)),
+    getDocs(query(collection(db, 'saved_scenarios'), where('ownerId', '==', uid), limit(100))),
+    getDocs(query(collection(db, 'site_timelines'), where('ownerId', '==', uid), limit(50))),
+  ]);
+
+  return {
+    signedIn: true,
+    emailVerified: Boolean(user.emailVerified),
+    hasProfile: profileSnap.exists(),
+    hasFirmBranding: brandingSnap.exists(),
+    savedScenarioCount: scenariosSnap.size,
+    siteTimelineCount: timelinesSnap.size,
+  };
+}
+
+export async function exportAllUserCloudData(): Promise<Record<string, unknown>> {
+  if (!db || !auth || !auth.currentUser) {
+    throw new Error('Sign in with Google to export cloud workspace data.');
+  }
+  const user = auth.currentUser;
+  const uid = sanitizeId(user.uid);
+  const [profileSnap, brandingSnap, scenariosSnap, timelinesSnap] = await Promise.all([
+    getDoc(doc(db, 'users', uid)),
+    getDoc(doc(db, 'firm_branding', uid)),
+    getDocs(query(collection(db, 'saved_scenarios'), where('ownerId', '==', uid), limit(100))),
+    getDocs(query(collection(db, 'site_timelines'), where('ownerId', '==', uid), limit(50))),
+  ]);
+
+  return {
+    exportedAtIso: new Date().toISOString(),
+    accountUid: uid,
+    profile: profileSnap.exists() ? profileSnap.data() : null,
+    firmBranding: brandingSnap.exists() ? brandingSnap.data() : null,
+    savedScenarios: scenariosSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
+    siteTimelines: timelinesSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
+  };
+}
+
+export async function deleteAllUserCloudData(): Promise<{
+  deletedDocs: number;
+}> {
+  if (!db || !auth || !auth.currentUser) {
+    throw new Error('Sign in with a verified account to erase cloud data.');
+  }
+  const user = auth.currentUser;
+  if (!user.emailVerified) {
+    throw new Error('Verified email required by Firestore security rules for deletion.');
+  }
+  const uid = sanitizeId(user.uid);
+  let deletedDocs = 0;
+
+  const scenariosSnap = await getDocs(
+    query(collection(db, 'saved_scenarios'), where('ownerId', '==', uid), limit(100))
+  );
+  for (const s of scenariosSnap.docs) {
+    await deleteDoc(doc(db, 'saved_scenarios', s.id));
+    deletedDocs += 1;
+  }
+
+  const timelinesSnap = await getDocs(
+    query(collection(db, 'site_timelines'), where('ownerId', '==', uid), limit(50))
+  );
+  for (const t of timelinesSnap.docs) {
+    await deleteDoc(doc(db, 'site_timelines', t.id));
+    deletedDocs += 1;
+  }
+
+  const brandingSnap = await getDoc(doc(db, 'firm_branding', uid));
+  if (brandingSnap.exists()) {
+    await deleteDoc(doc(db, 'firm_branding', uid));
+    deletedDocs += 1;
+  }
+
+  const profileSnap = await getDoc(doc(db, 'users', uid));
+  if (profileSnap.exists()) {
+    await deleteDoc(doc(db, 'users', uid));
+    deletedDocs += 1;
+  }
+
+  return { deletedDocs };
+}
+

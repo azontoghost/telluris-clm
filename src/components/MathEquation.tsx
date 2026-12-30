@@ -151,6 +151,8 @@ export const MathEquation: React.FC<MathEquationProps> = React.memo(({
                   __html: katex.renderToString(sym.symbolLatex, {
                     displayMode: false,
                     throwOnError: false,
+                    trust: false,
+                    maxExpand: 500,
                   }),
                 }}
               />

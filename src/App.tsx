@@ -215,6 +215,16 @@ const ExecutiveClosureStudioModal = lazy(() =>
     default: m.ExecutiveClosureStudioModal,
   }))
 );
+const PrivacyModal = lazy(() =>
+  import('./components/PrivacyModal').then((m) => ({
+    default: m.PrivacyModal,
+  }))
+);
+const DataManagementModal = lazy(() =>
+  import('./components/DataManagementModal').then((m) => ({
+    default: m.DataManagementModal,
+  }))
+);
 
 import type { FieldRiskTab } from './components/FieldRiskHubModule';
 import type { RemediationTab } from './components/RemediationDesignModule';
@@ -222,6 +232,14 @@ import type { GeochemGsrTab } from './components/GeochemSustainabilityModule';
 import type { Subsurface3dTab } from './components/SubsurfaceFlow3dModule';
 import type { FieldDeliverablesTab } from './components/FieldDeliverablesStudioModal';
 import type { ExecutiveClosureTab } from './components/ExecutiveClosureStudioModal';
+import type { PrivacyModalTab } from './components/PrivacyModal';
+import type { DataManagementTab } from './components/DataManagementModal';
+import { loadPrivacySettings, type PrivacySettings } from './utils/privacyStore';
+import {
+  commitWorkspaceIntegritySeal,
+  isVaultUnlocked,
+  lockVaultSession,
+} from './utils/quantumSecurity';
 import type { PractitionerTab } from './components/PractitionerWorkflowsModal';
 import type { RegulatoryQaTab } from './components/RegulatoryQaStudioModal';
 import type { VisualDeskTab } from './components/CsmPortfolioAndDeskModal';
@@ -351,12 +369,19 @@ type PillarId = 'compliance' | 'spatial' | 'stewardship' | 'frontier';
 const NAV_PILLARS: {
   id: PillarId;
   label: string;
+  shortLabel: string;
   items: { id: ActiveModuleId; label: string; subtitle: string }[];
 }[] = [
   {
     id: 'compliance',
-    label: 'Compliance & Risk',
+    label: 'Field & Risk',
+    shortLabel: 'Field & Risk',
     items: [
+      {
+        id: 'field_risk',
+        label: 'Field & Risk Hub',
+        subtitle: 'MNA trend & half-life, lab QA/QC, borehole logs & screening',
+      },
       {
         id: 'econometrics',
         label: 'Model A · Notice Econometrics',
@@ -371,8 +396,14 @@ const NAV_PILLARS: {
   },
   {
     id: 'spatial',
-    label: 'Spatial & Plume',
+    label: 'Subsurface & 3D',
+    shortLabel: 'Subsurface 3D',
     items: [
+      {
+        id: 'subsurface_3d',
+        label: 'Subsurface 3D & 2D Flow',
+        subtitle: '2D SOR flow/transport, 3D stratigraphy block, Voronoi & dewatering',
+      },
       {
         id: 'spde',
         label: 'Model B · Spatial SPDE & GIS',
@@ -387,8 +418,19 @@ const NAV_PILLARS: {
   },
   {
     id: 'stewardship',
-    label: 'Engineering & Stewardship',
+    label: 'Remediation',
+    shortLabel: 'Remediation',
     items: [
+      {
+        id: 'remediation',
+        label: 'Engineering Suite · 8 Solvers',
+        subtitle: 'P&T, NAPL, PFAS, SVE, Vapor Intrusion, ISCO/ISCR, Aquifer & Cap/PRB',
+      },
+      {
+        id: 'geochem_gsr',
+        label: 'Geochem & GSR Studio',
+        subtitle: 'Domenico, Piper/Stiff, SSL/DAF, thermal/AS, Scope 1–3 GSR & LTMO',
+      },
       {
         id: 'csm',
         label: 'Model D · Causal CSM',
@@ -399,16 +441,12 @@ const NAV_PILLARS: {
         label: 'Model E · 50-Yr Digital Twin',
         subtitle: 'Animated breakthrough playback, Sobol indices & stopping rules',
       },
-      {
-        id: 'remediation',
-        label: 'Engineering Suite · 8 Subsurface & Remediation Solvers',
-        subtitle: 'P&T, NAPL, PFAS, SVE, Vapor Intrusion, ISCO/ISCR, Aquifer K/T/S & Cap/PRB',
-      },
     ],
   },
   {
     id: 'frontier',
-    label: 'Frontier & Nexus',
+    label: 'Frontier',
+    shortLabel: 'Frontier',
     items: [
       {
         id: 'frontier',
@@ -621,6 +659,57 @@ export default function App() {
   const [fieldPadOpen, setFieldPadOpen] = useState(false);
   const [bookmarksPlaybooksOpen, setBookmarksPlaybooksOpen] = useState(false);
   const [bookmarksPlaybooksTab, setBookmarksPlaybooksTab] = useState<'playbooks' | 'bookmarks'>('playbooks');
+  const [privacyModalOpen, setPrivacyModalOpen] = useState(false);
+  const [privacyModalTab, setPrivacyModalTab] = useState<PrivacyModalTab>('overview');
+  const [dataMgmtOpen, setDataMgmtOpen] = useState(false);
+  const [dataMgmtTab, setDataMgmtTab] = useState<DataManagementTab>('inventory');
+  const [privacySettings, setPrivacySettings] = useState<PrivacySettings>(() => loadPrivacySettings());
+  const [vaultUnlockedState, setVaultUnlockedState] = useState<boolean>(() => isVaultUnlocked());
+
+  const openPrivacyCenter = useCallback((tab: PrivacyModalTab = 'overview') => {
+    setPrivacyModalTab(tab);
+    setPrivacyModalOpen(true);
+  }, []);
+
+  const openDataManagement = useCallback((tab: DataManagementTab = 'inventory') => {
+    setDataMgmtTab(tab);
+    setDataMgmtOpen(true);
+  }, []);
+
+  // Commit initial SHA-512 session storage seal and enforce idle auto-lock on Quantum Vault
+  useEffect(() => {
+    void commitWorkspaceIntegritySeal();
+    const onVaultChange = () => setVaultUnlockedState(isVaultUnlocked());
+    const onPrivacyChange = () => setPrivacySettings(loadPrivacySettings());
+    window.addEventListener('telluris:vault-state-changed', onVaultChange);
+    window.addEventListener('telluris:privacy-changed', onPrivacyChange);
+    return () => {
+      window.removeEventListener('telluris:vault-state-changed', onVaultChange);
+      window.removeEventListener('telluris:privacy-changed', onPrivacyChange);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!vaultUnlockedState || privacySettings.autoLockMinutes <= 0) return;
+    const timeoutMs = privacySettings.autoLockMinutes * 60_000;
+    let timer = window.setTimeout(() => {
+      lockVaultSession();
+    }, timeoutMs);
+    const resetTimer = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        lockVaultSession();
+      }, timeoutMs);
+    };
+    window.addEventListener('pointerdown', resetTimer, { passive: true });
+    window.addEventListener('keydown', resetTimer, { passive: true });
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('pointerdown', resetTimer);
+      window.removeEventListener('keydown', resetTimer);
+    };
+  }, [vaultUnlockedState, privacySettings.autoLockMinutes]);
+
   const [mobileOpenPillar, setMobileOpenPillar] = useState<PillarId | null>(null);
   const [clientCallouts, setClientCallouts] = useState<ClientCalloutPin[]>(() => {
     const stored = loadClientCallouts();
@@ -1920,13 +2009,13 @@ export default function App() {
         </div>
       )}
       {/* Bar 1: Clean Single-Row Top Navigation */}
-      <header className="sticky top-0 z-30 relative bg-[#f4f1ea] dark:bg-[#141414] border-b border-[#cfc8bc] dark:border-[#262626]">
+      <header className="sticky top-0 z-30 bg-[#f4f1ea] dark:bg-[#141414] border-b border-[#cfc8bc] dark:border-[#262626]">
         {isContextSyncing && (
           <div className="absolute top-0 left-0 right-0 h-[2px] overflow-hidden bg-transparent pointer-events-none">
             <div className="h-full w-1/2 bg-[#dc2626] telluris-loading-bar" />
           </div>
         )}
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
+        <div className="max-w-[1440px] mx-auto px-3 sm:px-5 lg:px-6 h-14 flex items-center justify-between gap-2 lg:gap-4">
           {/* Brand */}
           <a
             href="#top"
@@ -1934,16 +2023,16 @@ export default function App() {
               e.preventDefault();
               navigateModule('home');
             }}
-            className="font-editorial text-lg font-bold tracking-tight text-[#18181b] dark:text-[#f3f1ec] whitespace-nowrap shrink-0"
+            className="font-editorial text-base sm:text-lg font-bold tracking-tight text-[#18181b] dark:text-[#f3f1ec] whitespace-nowrap shrink-0"
           >
             Telluris CLM
           </a>
 
-          {/* Grouped Navigation: Home + 4 Clean Pillar Dropdowns */}
+          {/* Grouped Navigation: Home + 4 Balanced Pillar Dropdowns */}
           <nav
             ref={navRef}
             aria-label="Scientific Models"
-            className="hidden lg:flex items-center gap-1.5"
+            className="hidden lg:flex items-center gap-1 xl:gap-1.5 min-w-0"
           >
             <button
               type="button"
@@ -1954,7 +2043,7 @@ export default function App() {
                 navigateModule('home');
                 setOpenPillar(null);
               }}
-              className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap shrink-0 ${
+              className={`h-8 px-2.5 xl:px-3 inline-flex items-center rounded-md text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 displayedModule === 'home'
                   ? 'bg-[#b91c1c] text-white shadow-xs'
                   : 'text-[#524d46] dark:text-[#a8a298] hover:text-[#18181b] dark:hover:text-white hover:bg-[#e8e3dc] dark:hover:bg-[#222222]'
@@ -1963,62 +2052,10 @@ export default function App() {
               Home
             </button>
 
-            <button
-              type="button"
-              aria-current={displayedModule === 'field_risk' ? 'page' : undefined}
-              onMouseEnter={() => prefetchModule('field_risk')}
-              onFocus={() => prefetchModule('field_risk')}
-              onClick={() => {
-                openFieldRisk(fieldRiskTab);
-                setOpenPillar(null);
-              }}
-              className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap shrink-0 ${
-                displayedModule === 'field_risk'
-                  ? 'bg-[#b91c1c] text-white shadow-xs'
-                  : 'text-[#524d46] dark:text-[#a8a298] hover:text-[#18181b] dark:hover:text-white hover:bg-[#e8e3dc] dark:hover:bg-[#222222]'
-              }`}
-            >
-              Field &amp; Risk
-            </button>
-
-            <button
-              type="button"
-              aria-current={displayedModule === 'geochem_gsr' ? 'page' : undefined}
-              onMouseEnter={() => prefetchModule('geochem_gsr')}
-              onFocus={() => prefetchModule('geochem_gsr')}
-              onClick={() => {
-                openGeochemGsr(geochemGsrTab);
-                setOpenPillar(null);
-              }}
-              className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap shrink-0 ${
-                displayedModule === 'geochem_gsr'
-                  ? 'bg-[#b91c1c] text-white shadow-xs'
-                  : 'text-[#524d46] dark:text-[#a8a298] hover:text-[#18181b] dark:hover:text-white hover:bg-[#e8e3dc] dark:hover:bg-[#222222]'
-              }`}
-            >
-              Geochem &amp; GSR
-            </button>
-            <button
-              type="button"
-              aria-current={displayedModule === 'subsurface_3d' ? 'page' : undefined}
-              onMouseEnter={() => prefetchModule('subsurface_3d')}
-              onFocus={() => prefetchModule('subsurface_3d')}
-              onClick={() => {
-                openSubsurface3d(subsurface3dTab);
-                setOpenPillar(null);
-              }}
-              className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap shrink-0 ${
-                displayedModule === 'subsurface_3d'
-                  ? 'bg-[#b91c1c] text-white shadow-xs'
-                  : 'text-[#524d46] dark:text-[#a8a298] hover:text-[#18181b] dark:hover:text-white hover:bg-[#e8e3dc] dark:hover:bg-[#222222]'
-              }`}
-            >
-              Subsurface 3D
-            </button>
-
-            {NAV_PILLARS.map((pillar) => {
+            {NAV_PILLARS.map((pillar, pillarIdx) => {
               const activeChild = pillar.items.find((i) => i.id === displayedModule);
               const isOpen = openPillar === pillar.id;
+              const alignRight = pillarIdx >= 2;
               return (
                 <div key={pillar.id} className="relative">
                   <button
@@ -2026,7 +2063,7 @@ export default function App() {
                     aria-expanded={isOpen}
                     onMouseEnter={() => pillar.items.forEach((i) => prefetchModule(i.id))}
                     onClick={() => setOpenPillar((curr) => (curr === pillar.id ? null : pillar.id))}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap shrink-0 ${
+                    className={`h-8 inline-flex items-center gap-1 px-2.5 xl:px-3 rounded-md text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                       activeChild
                         ? 'bg-[#b91c1c] text-white shadow-xs'
                         : isOpen
@@ -2041,7 +2078,11 @@ export default function App() {
                   </button>
 
                   {isOpen && (
-                    <div className="absolute left-0 mt-2 w-72 rounded-lg border border-[#cfc8bc] dark:border-[#2e2e2e] bg-[#f8f5ef] dark:bg-[#18181b] shadow-xl p-1.5 z-50 space-y-1">
+                    <div
+                      className={`absolute ${
+                        alignRight ? 'right-0' : 'left-0'
+                      } mt-2 w-76 rounded-lg border border-[#cfc8bc] dark:border-[#2e2e2e] bg-[#f8f5ef] dark:bg-[#18181b] shadow-xl p-1.5 z-50 space-y-1`}
+                    >
                       {pillar.items.map((item) => {
                         const isItemActive = displayedModule === item.id;
                         return (
@@ -2052,7 +2093,7 @@ export default function App() {
                               navigateModule(item.id);
                               setOpenPillar(null);
                             }}
-                            className={`w-full text-left px-3 py-2 rounded-md transition-colors ${
+                            className={`w-full text-left px-3 py-2 rounded-md transition-colors cursor-pointer ${
                               isItemActive
                                 ? 'bg-[#b91c1c] text-white'
                                 : 'hover:bg-[#e8e3dc] dark:hover:bg-[#262626] text-[#18181b] dark:text-[#f3f1ec]'
@@ -2078,45 +2119,64 @@ export default function App() {
             })}
           </nav>
 
-          {/* Right Action Cluster: Tools Drawer Trigger + Permalink + Theme + CmdK + Export Hub */}
-          <div className="flex items-center gap-2 shrink-0">
+          {/* Right Action Cluster: Unified h-8 Baseline */}
+          <div className="flex items-center gap-1.5 shrink-0">
             <div ref={toolsRef} className="relative">
               <button
                 type="button"
                 onClick={() => setToolsOpen((v) => !v)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap cursor-pointer ${
+                className={`h-8 inline-flex items-center gap-1.5 px-2.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap cursor-pointer ${
                   toolsOpen
                     ? 'bg-[#18181b] dark:bg-[#f3f1ec] text-white dark:text-[#0f0f0f] border-[#18181b] dark:border-[#f3f1ec]'
                     : 'bg-[#f8f5ef] dark:bg-[#1a1a1a] text-[#18181b] dark:text-[#f3f1ec] border-[#cfc8bc] dark:border-[#2e2e2e] hover:border-[#b91c1c]'
                 }`}
               >
                 <Wrench className="w-3.5 h-3.5" />
-                Tools
+                <span className="hidden sm:inline">Tools</span>
+              </button>
+            </div>
+
+            {/* Compact Segmented Utility Group: Privacy Shield · Permalink · Theme */}
+            <div className="inline-flex items-center h-8 rounded-md border border-[#cfc8bc] dark:border-[#2e2e2e] bg-[#f8f5ef] dark:bg-[#1a1a1a] divide-x divide-[#cfc8bc] dark:divide-[#2e2e2e] overflow-hidden">
+              <button
+                type="button"
+                onClick={() => openPrivacyCenter('quantum_shield')}
+                title="Privacy & Quantum Security Center (ML-KEM-1024 · AES-256-GCM)"
+                aria-label="Privacy and Quantum Security Center"
+                className={`w-8 h-full inline-flex items-center justify-center transition-colors cursor-pointer ${
+                  privacySettings.strictlyLocalOnly || vaultUnlockedState
+                    ? 'bg-[#0f766e]/15 text-[#0f766e] dark:text-[#34d399]'
+                    : 'text-[#524d46] dark:text-[#d4cfc7] hover:bg-[#e8e3dc] dark:hover:bg-[#262626]'
+                }`}
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleCopyBrandedPermalink()}
+                title="Copy branded shareable scenario permalink"
+                aria-label="Copy shareable scenario link"
+                className="w-8 h-full inline-flex items-center justify-center text-[#524d46] dark:text-[#d4cfc7] hover:bg-[#e8e3dc] dark:hover:bg-[#262626] transition-colors cursor-pointer"
+              >
+                {linkCopied ? <Check className="w-3.5 h-3.5 text-[#0f766e]" /> : <Link2 className="w-3.5 h-3.5" />}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleToggleTheme()}
+                title={`Switch to ${theme === 'dark' ? 'Cream' : 'Dark'} theme`}
+                aria-label={`Switch to ${theme === 'dark' ? 'Cream' : 'Dark'} theme`}
+                className="w-8 h-full inline-flex items-center justify-center text-[#524d46] dark:text-[#d4cfc7] hover:bg-[#e8e3dc] dark:hover:bg-[#262626] transition-colors cursor-pointer"
+              >
+                {theme === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
               </button>
             </div>
 
             <button
               type="button"
-              onClick={() => handleCopyBrandedPermalink()}
-              title="Copy branded shareable scenario permalink"
-              className="p-2 rounded-md border border-[#cfc8bc] dark:border-[#2e2e2e] bg-[#f8f5ef] dark:bg-[#1a1a1a] hover:border-[#b91c1c] transition-colors cursor-pointer"
-            >
-              {linkCopied ? <Check className="w-3.5 h-3.5 text-[#0f766e]" /> : <Link2 className="w-3.5 h-3.5" />}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleToggleTheme()}
-              title={`Switch to ${theme === 'dark' ? 'Cream' : 'Dark'} theme`}
-              className="p-2 rounded-md border border-[#cfc8bc] dark:border-[#2e2e2e] bg-[#f8f5ef] dark:bg-[#1a1a1a] hover:border-[#b91c1c] transition-colors cursor-pointer"
-            >
-              {theme === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
-            </button>
-
-            <button
-              type="button"
               onClick={() => setCmdOpen(true)}
-              className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-mono font-medium bg-[#f8f5ef] dark:bg-[#1a1a1a] border border-[#cfc8bc] dark:border-[#2e2e2e] rounded-md hover:border-[#b91c1c] transition-colors cursor-pointer"
+              className="hidden sm:inline-flex items-center gap-1 h-8 px-2 text-xs font-mono font-medium bg-[#f8f5ef] dark:bg-[#1a1a1a] border border-[#cfc8bc] dark:border-[#2e2e2e] rounded-md hover:border-[#b91c1c] transition-colors cursor-pointer"
               title="Command Palette (Cmd+K / Ctrl+K)"
             >
               <Command className="w-3 h-3" />K
@@ -2125,14 +2185,15 @@ export default function App() {
             <button
               type="button"
               onClick={() => setExportHubOpen(true)}
-              className="px-3.5 py-1.5 text-xs font-semibold text-white bg-[#b91c1c] hover:bg-[#991b1b] dark:bg-[#dc2626] dark:hover:bg-[#b91c1c] rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="h-8 px-2.5 sm:px-3.5 inline-flex items-center text-xs font-semibold text-white bg-[#b91c1c] hover:bg-[#991b1b] dark:bg-[#dc2626] dark:hover:bg-[#b91c1c] rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              Export Hub
+              <span className="sm:hidden">Export</span>
+              <span className="hidden sm:inline">Export Hub</span>
             </button>
           </div>
         </div>
 
-        {/* Grouped Mobile/Tablet Pillar Switcher (>=44px touch targets) */}
+        {/* Grouped Mobile/Tablet Pillar Switcher (Clean 5-Slot Layout) */}
         <div className="lg:hidden border-t border-[#cfc8bc] dark:border-[#262626] bg-[#f4f1ea] dark:bg-[#141414]">
           <div className="px-3 py-1.5 flex items-center gap-1.5 overflow-x-auto touch-scroll-x">
             <button
@@ -2142,58 +2203,13 @@ export default function App() {
                 navigateModule('home');
                 setMobileOpenPillar(null);
               }}
-              className={`min-h-[44px] px-3.5 py-2 text-xs font-semibold rounded-md whitespace-nowrap shrink-0 ${
+              className={`min-h-[40px] px-3 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap shrink-0 ${
                 displayedModule === 'home'
                   ? 'bg-[#b91c1c] text-white'
                   : 'text-[#524d46] dark:text-[#a8a298] hover:bg-[#e8e3dc] dark:hover:bg-[#222222]'
               }`}
             >
               Home
-            </button>
-            <button
-              type="button"
-              aria-current={displayedModule === 'field_risk' ? 'page' : undefined}
-              onClick={() => {
-                openFieldRisk(fieldRiskTab);
-                setMobileOpenPillar(null);
-              }}
-              className={`min-h-[44px] px-3.5 py-2 text-xs font-semibold rounded-md whitespace-nowrap shrink-0 ${
-                displayedModule === 'field_risk'
-                  ? 'bg-[#b91c1c] text-white'
-                  : 'text-[#524d46] dark:text-[#a8a298] hover:bg-[#e8e3dc] dark:hover:bg-[#222222]'
-              }`}
-            >
-              Field &amp; Risk
-            </button>
-            <button
-              type="button"
-              aria-current={displayedModule === 'geochem_gsr' ? 'page' : undefined}
-              onClick={() => {
-                openGeochemGsr(geochemGsrTab);
-                setMobileOpenPillar(null);
-              }}
-              className={`min-h-[44px] px-3.5 py-2 text-xs font-semibold rounded-md whitespace-nowrap shrink-0 ${
-                displayedModule === 'geochem_gsr'
-                  ? 'bg-[#b91c1c] text-white'
-                  : 'text-[#524d46] dark:text-[#a8a298] hover:bg-[#e8e3dc] dark:hover:bg-[#222222]'
-              }`}
-            >
-              Geochem &amp; GSR
-            </button>
-            <button
-              type="button"
-              aria-current={displayedModule === 'subsurface_3d' ? 'page' : undefined}
-              onClick={() => {
-                openSubsurface3d(subsurface3dTab);
-                setMobileOpenPillar(null);
-              }}
-              className={`min-h-[44px] px-3.5 py-2 text-xs font-semibold rounded-md whitespace-nowrap shrink-0 ${
-                displayedModule === 'subsurface_3d'
-                  ? 'bg-[#b91c1c] text-white'
-                  : 'text-[#524d46] dark:text-[#a8a298] hover:bg-[#e8e3dc] dark:hover:bg-[#222222]'
-              }`}
-            >
-              Subsurface 3D
             </button>
             {NAV_PILLARS.map((pillar) => {
               const hasActive = pillar.items.some((i) => i.id === displayedModule);
@@ -2207,7 +2223,7 @@ export default function App() {
                   onClick={() =>
                     setMobileOpenPillar((curr) => (curr === pillar.id ? null : pillar.id))
                   }
-                  className={`min-h-[44px] inline-flex items-center gap-1 px-3 py-2 text-xs font-medium rounded-md whitespace-nowrap shrink-0 ${
+                  className={`min-h-[40px] inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap shrink-0 ${
                     hasActive
                       ? 'bg-[#b91c1c] text-white'
                       : expanded
@@ -2215,7 +2231,7 @@ export default function App() {
                       : 'text-[#524d46] dark:text-[#a8a298] hover:bg-[#e8e3dc] dark:hover:bg-[#222222]'
                   }`}
                 >
-                  <span>{pillar.label.split(' ')[0]}</span>
+                  <span>{pillar.shortLabel}</span>
                   <ChevronDown
                     className={`w-3 h-3 transition-transform ${expanded ? 'rotate-180' : ''}`}
                   />
@@ -2259,13 +2275,13 @@ export default function App() {
 
       {/* Bar 2: Slim Context Ribbon (Site · Rule Graph · Preset · Mode/Cascade) */}
       <div className="bg-[#efebe3] dark:bg-[#121212] border-b border-[#cfc8bc] dark:border-[#242424]">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-3">
+        <div className="max-w-[1440px] mx-auto px-3 sm:px-5 lg:px-6 py-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 min-w-0">
             {/* Benchmark Site Selector */}
             <div className="flex items-center gap-1.5">
               <label
                 htmlFor="global-site"
-                className="text-xs font-medium text-[#645f57] dark:text-[#9c968d] whitespace-nowrap"
+                className="text-[11px] font-medium text-[#645f57] dark:text-[#9c968d] whitespace-nowrap"
               >
                 Site
               </label>
@@ -2274,7 +2290,7 @@ export default function App() {
                 value={site.id}
                 onChange={(e) => setSiteId(e.target.value as BenchmarkSiteId)}
                 disabled={isReadOnlyView}
-                className="max-w-[220px] sm:max-w-none text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#f8f5ef] dark:bg-[#1a1a1a] border border-[#cfc8bc] dark:border-[#2e2e2e] rounded px-2.5 py-1 focus:outline-none focus:border-[#b91c1c] disabled:opacity-60"
+                className="h-7 max-w-[165px] sm:max-w-[205px] xl:max-w-[235px] truncate text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#f8f5ef] dark:bg-[#1a1a1a] border border-[#cfc8bc] dark:border-[#2e2e2e] rounded px-2 focus:outline-none focus:border-[#b91c1c] disabled:opacity-60"
               >
                 <optgroup label="Global Benchmark Sites (9)">
                   {Object.values(BENCHMARK_SITES).map((s) => (
@@ -2299,16 +2315,17 @@ export default function App() {
             <div className="flex items-center gap-1.5">
               <label
                 htmlFor="global-jurisdiction"
-                className="text-xs font-medium text-[#645f57] dark:text-[#9c968d] whitespace-nowrap"
+                className="text-[11px] font-medium text-[#645f57] dark:text-[#9c968d] whitespace-nowrap"
               >
-                Rule Graph
+                <span className="hidden xl:inline">Rule Graph</span>
+                <span className="xl:hidden">Rule</span>
               </label>
               <select
                 id="global-jurisdiction"
                 value={jurisdiction.id}
                 onChange={(e) => setJurisdictionId(e.target.value as JurisdictionId)}
                 disabled={isReadOnlyView}
-                className="max-w-[220px] sm:max-w-none text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#f8f5ef] dark:bg-[#1a1a1a] border border-[#cfc8bc] dark:border-[#2e2e2e] rounded px-2.5 py-1 focus:outline-none focus:border-[#b91c1c] disabled:opacity-60"
+                className="h-7 max-w-[135px] sm:max-w-[160px] xl:max-w-[180px] truncate text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#f8f5ef] dark:bg-[#1a1a1a] border border-[#cfc8bc] dark:border-[#2e2e2e] rounded px-2 focus:outline-none focus:border-[#b91c1c] disabled:opacity-60"
               >
                 <optgroup label="Global Rule Graphs (7)">
                   {Object.values(JURISDICTIONS).map((j) => (
@@ -2333,7 +2350,7 @@ export default function App() {
             <div className="flex items-center gap-1.5">
               <label
                 htmlFor="global-preset"
-                className="text-xs font-medium text-[#645f57] dark:text-[#9c968d] whitespace-nowrap"
+                className="text-[11px] font-medium text-[#645f57] dark:text-[#9c968d] whitespace-nowrap"
               >
                 Preset
               </label>
@@ -2341,7 +2358,7 @@ export default function App() {
                 id="global-preset"
                 value={presetId}
                 onChange={(e) => applyNarrativePreset(e.target.value as NarrativePresetId)}
-                className="text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#f8f5ef] dark:bg-[#1a1a1a] border border-[#cfc8bc] dark:border-[#2e2e2e] rounded px-2.5 py-1 focus:outline-none focus:border-[#b91c1c]"
+                className="h-7 max-w-[125px] sm:max-w-[150px] truncate text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#f8f5ef] dark:bg-[#1a1a1a] border border-[#cfc8bc] dark:border-[#2e2e2e] rounded px-2 focus:outline-none focus:border-[#b91c1c]"
               >
                 {NARRATIVE_PRESETS.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -2357,7 +2374,7 @@ export default function App() {
                 type="button"
                 onClick={() => setSplitCompareOpen(true)}
                 title="Change from previous context — click to open Live Split-Screen Comparison"
-                className="inline-flex items-center gap-2 px-2 py-1 text-[11px] font-mono tabular-nums rounded border border-[#cfc8bc] dark:border-[#303030] bg-[#f8f5ef] dark:bg-[#1a1a1a] hover:border-[#1d4e89]"
+                className="h-7 inline-flex items-center gap-1.5 px-2 text-[11px] font-mono tabular-nums rounded border border-[#cfc8bc] dark:border-[#303030] bg-[#f8f5ef] dark:bg-[#1a1a1a] hover:border-[#1d4e89] cursor-pointer"
               >
                 <span className="text-[#645f57] dark:text-[#9c968d]">Δ</span>
                 <span
@@ -2385,15 +2402,16 @@ export default function App() {
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs shrink-0">
             {/* Undo / Redo */}
-            <div className="inline-flex items-center border border-[#cfc8bc] dark:border-[#2e2e2e] rounded overflow-hidden bg-[#f8f5ef] dark:bg-[#1a1a1a]">
+            <div className="inline-flex items-center h-7 border border-[#cfc8bc] dark:border-[#2e2e2e] rounded overflow-hidden bg-[#f8f5ef] dark:bg-[#1a1a1a] divide-x divide-[#cfc8bc] dark:divide-[#2e2e2e]">
               <button
                 type="button"
                 onClick={handleUndo}
                 disabled={historyPast.length === 0}
                 title="Undo (Cmd+Z)"
-                className="p-1.5 text-[#524d46] dark:text-[#a8a298] hover:bg-[#e8e3dc] dark:hover:bg-[#262626] disabled:opacity-35"
+                aria-label="Undo"
+                className="w-7 h-full inline-flex items-center justify-center text-[#524d46] dark:text-[#a8a298] hover:bg-[#e8e3dc] dark:hover:bg-[#262626] disabled:opacity-35 cursor-pointer"
               >
                 <Undo2 className="w-3.5 h-3.5" />
               </button>
@@ -2402,7 +2420,8 @@ export default function App() {
                 onClick={handleRedo}
                 disabled={historyFuture.length === 0}
                 title="Redo (Cmd+Shift+Z)"
-                className="p-1.5 border-l border-[#cfc8bc] dark:border-[#2e2e2e] text-[#524d46] dark:text-[#a8a298] hover:bg-[#e8e3dc] dark:hover:bg-[#262626] disabled:opacity-35"
+                aria-label="Redo"
+                className="w-7 h-full inline-flex items-center justify-center text-[#524d46] dark:text-[#a8a298] hover:bg-[#e8e3dc] dark:hover:bg-[#262626] disabled:opacity-35 cursor-pointer"
               >
                 <Redo2 className="w-3.5 h-3.5" />
               </button>
@@ -2423,24 +2442,26 @@ export default function App() {
                 e.target.value = '';
               }}
             />
-            <button
-              type="button"
-              onClick={handleExportPortableBundle}
-              title="Export deterministic .telluris.json peer-review bundle"
-              className="hidden sm:inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium border border-[#cfc8bc] dark:border-[#2e2e2e] rounded bg-[#f8f5ef] dark:bg-[#1a1a1a] hover:border-[#b91c1c]"
-            >
-              <Save className="w-3 h-3" />
-              Save
-            </button>
-            <button
-              type="button"
-              onClick={() => bundleInputRef.current?.click()}
-              title="Load .telluris.json bundle or Lab EDD CSV"
-              className="hidden sm:inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium border border-[#cfc8bc] dark:border-[#2e2e2e] rounded bg-[#f8f5ef] dark:bg-[#1a1a1a] hover:border-[#0f766e]"
-            >
-              <FolderUp className="w-3 h-3" />
-              Load
-            </button>
+            <div className="hidden sm:inline-flex items-center h-7 border border-[#cfc8bc] dark:border-[#2e2e2e] rounded overflow-hidden bg-[#f8f5ef] dark:bg-[#1a1a1a] divide-x divide-[#cfc8bc] dark:divide-[#2e2e2e]">
+              <button
+                type="button"
+                onClick={handleExportPortableBundle}
+                title="Export deterministic .telluris.json peer-review bundle"
+                className="h-full inline-flex items-center gap-1 px-2 text-[11px] font-medium hover:bg-[#e8e3dc] dark:hover:bg-[#262626] cursor-pointer"
+              >
+                <Save className="w-3 h-3" />
+                <span>Save</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => bundleInputRef.current?.click()}
+                title="Load .telluris.json bundle or Lab EDD CSV"
+                className="h-full inline-flex items-center gap-1 px-2 text-[11px] font-medium hover:bg-[#e8e3dc] dark:hover:bg-[#262626] cursor-pointer"
+              >
+                <FolderUp className="w-3 h-3" />
+                <span>Load</span>
+              </button>
+            </div>
 
             {/* Collapsible Left Control Rail Toggle (visible on scientific modules) */}
             {activeModule !== 'home' && activeModule !== 'portfolio' && (
@@ -2448,7 +2469,7 @@ export default function App() {
                 type="button"
                 onClick={() => setRailsCollapsed((v) => !v)}
                 title={railsCollapsed ? 'Show left parameter rail' : 'Collapse left parameter rail for full-width figures'}
-                className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium border rounded transition-colors ${
+                className={`h-7 inline-flex items-center gap-1 px-2 text-[11px] font-medium border rounded transition-colors cursor-pointer ${
                   railsCollapsed
                     ? 'bg-[#18181b] dark:bg-[#f3f1ec] text-white dark:text-[#0f0f0f] border-[#18181b] dark:border-[#f3f1ec]'
                     : 'bg-[#f8f5ef] dark:bg-[#1a1a1a] text-[#524d46] dark:text-[#a8a298] border-[#cfc8bc] dark:border-[#2e2e2e] hover:border-[#b91c1c]'
@@ -2457,12 +2478,12 @@ export default function App() {
                 {railsCollapsed ? (
                   <>
                     <PanelLeftOpen className="w-3 h-3" />
-                    Show Controls
+                    <span className="hidden 2xl:inline">Show Rail</span>
                   </>
                 ) : (
                   <>
                     <PanelLeftClose className="w-3 h-3" />
-                    <span className="hidden md:inline">Hide Controls</span>
+                    <span className="hidden 2xl:inline">Hide Rail</span>
                   </>
                 )}
               </button>
@@ -2471,12 +2492,12 @@ export default function App() {
             <div
               role="group"
               aria-label="Audience Persona Mode"
-              className="inline-flex items-center p-0.5 bg-[#e2dcd2] dark:bg-[#1a1a1a] border border-[#cfc8bc] dark:border-[#2e2e2e] rounded"
+              className="inline-flex items-center h-7 p-0.5 bg-[#e2dcd2] dark:bg-[#1a1a1a] border border-[#cfc8bc] dark:border-[#2e2e2e] rounded"
             >
               <button
                 type="button"
                 onClick={() => handleTogglePersona('research')}
-                className={`inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded-xs transition-colors cursor-pointer ${
+                className={`h-full inline-flex items-center gap-1 px-2 text-[11px] font-medium rounded-xs transition-colors cursor-pointer ${
                   personaMode === 'research'
                     ? 'bg-[#262626] text-white'
                     : 'text-[#524d46] dark:text-[#9c968d] hover:text-[#18181b] dark:hover:text-white'
@@ -2488,7 +2509,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => handleTogglePersona('executive')}
-                className={`inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded-xs transition-colors cursor-pointer ${
+                className={`h-full inline-flex items-center gap-1 px-2 text-[11px] font-medium rounded-xs transition-colors cursor-pointer ${
                   personaMode === 'executive'
                     ? 'bg-[#b91c1c] text-white'
                     : 'text-[#524d46] dark:text-[#9c968d] hover:text-[#18181b] dark:hover:text-white'
@@ -2503,48 +2524,48 @@ export default function App() {
               type="button"
               onClick={() => setWhatIfDockOpen((v) => !v)}
               title="Toggle Live What-If Sensitivity Dock (LOR, γ, rainfall, cutoff)"
-              className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium border rounded transition-colors cursor-pointer ${
+              className={`h-7 inline-flex items-center gap-1 px-2 text-[11px] font-medium border rounded transition-colors cursor-pointer ${
                 whatIfDockOpen
                   ? 'bg-[#9f1d35] text-white border-[#9f1d35]'
                   : 'text-[#524d46] dark:text-[#a8a298] bg-[#f8f5ef] dark:bg-[#1a1a1a] border-[#cfc8bc] dark:border-[#2e2e2e] hover:border-[#9f1d35]'
               }`}
             >
               <SlidersHorizontal className="w-3 h-3" />
-              <span className="hidden lg:inline">What-If</span>
+              <span className="hidden xl:inline">What-If</span>
             </button>
 
             <button
               type="button"
               onClick={toggleFocusedMode}
               title="Toggle Focused Consulting Mode (streamlines academic chrome for consulting workflows)"
-              className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium border rounded transition-colors cursor-pointer ${
+              className={`h-7 inline-flex items-center gap-1 px-2 text-[11px] font-medium border rounded transition-colors cursor-pointer ${
                 focusedMode
                   ? 'bg-[#0f766e] text-white border-[#0f766e]'
                   : 'text-[#524d46] dark:text-[#a8a298] bg-[#f8f5ef] dark:bg-[#1a1a1a] border-[#cfc8bc] dark:border-[#2e2e2e] hover:border-[#0f766e]'
               }`}
             >
               <Focus className="w-3 h-3" />
-              <span className="hidden xl:inline">{focusedMode ? 'Focused: ON' : 'Focused'}</span>
+              <span className="hidden 2xl:inline">{focusedMode ? 'Focused: ON' : 'Focused'}</span>
             </button>
 
             <button
               type="button"
               onClick={toggleFieldMode}
               title="Toggle Compact Field-Tablet Inspection Mode (larger touch targets & sliders)"
-              className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium border rounded transition-colors cursor-pointer ${
+              className={`h-7 inline-flex items-center gap-1 px-2 text-[11px] font-medium border rounded transition-colors cursor-pointer ${
                 fieldMode
                   ? 'bg-[#1d4e89] text-white border-[#1d4e89]'
                   : 'text-[#524d46] dark:text-[#a8a298] bg-[#f8f5ef] dark:bg-[#1a1a1a] border-[#cfc8bc] dark:border-[#2e2e2e] hover:border-[#1d4e89]'
               }`}
             >
               <Tablet className="w-3 h-3" />
-              <span className="hidden xl:inline">{fieldMode ? 'Field Mode: ON' : 'Field Mode'}</span>
+              <span className="hidden 2xl:inline">{fieldMode ? 'Field: ON' : 'Field'}</span>
             </button>
 
             <button
               type="button"
               onClick={() => setCascadeState((prev) => ({ ...prev, coupled: !prev.coupled }))}
-              className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium border rounded transition-colors cursor-pointer ${
+              className={`h-7 inline-flex items-center gap-1 px-2 text-[11px] font-medium border rounded transition-colors whitespace-nowrap cursor-pointer ${
                 cascadeState.coupled
                   ? 'bg-[#eef5f3] dark:bg-[#11221e] text-[#0f766e] dark:text-[#34d399] border-[#9fd0c4] dark:border-[#1e3d36]'
                   : 'text-[#645f57] dark:text-[#9c968d] bg-[#f8f5ef] dark:bg-[#1a1a1a] border-[#cfc8bc] dark:border-[#2e2e2e]'
@@ -2552,7 +2573,12 @@ export default function App() {
               title="Link Models A–C outputs live into Models D & E"
             >
               <GitBranch className="w-3 h-3" />
-              {cascadeState.coupled ? 'Cascade: Linked' : 'Independent'}
+              <span className="hidden 2xl:inline">
+                {cascadeState.coupled ? 'Cascade: Linked' : 'Independent'}
+              </span>
+              <span className="2xl:hidden">
+                {cascadeState.coupled ? 'Linked' : 'Solo'}
+              </span>
             </button>
           </div>
         </div>
@@ -2561,12 +2587,12 @@ export default function App() {
       {/* Sibling-Module Breadcrumb & Quick-Switch Strip (visible on non-Home modules) */}
       {activePillarMeta && (
         <div className="bg-[#f4f1ea] dark:bg-[#151515] border-b border-[#d6d0c4] dark:border-[#242424]">
-          <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="max-w-[1440px] mx-auto px-3 sm:px-5 lg:px-6 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex flex-wrap items-center gap-1.5 min-w-0">
               <button
                 type="button"
                 onClick={() => navigateModule('home')}
-                className="text-[#645f57] dark:text-[#9c968d] hover:text-[#18181b] dark:hover:text-white font-medium whitespace-nowrap"
+                className="text-[#645f57] dark:text-[#9c968d] hover:text-[#18181b] dark:hover:text-white font-medium whitespace-nowrap cursor-pointer"
               >
                 Home
               </button>
@@ -2583,7 +2609,7 @@ export default function App() {
                   type="button"
                   onMouseEnter={() => prefetchModule(activePillarMeta.sibling!.id)}
                   onClick={() => navigateModule(activePillarMeta.sibling!.id)}
-                  className="ml-2 inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border border-[#cfc8bc] dark:border-[#303030] bg-white dark:bg-[#1c1c1c] text-[#1d4e89] dark:text-[#93c5fd] hover:border-[#1d4e89] whitespace-nowrap"
+                  className="ml-1.5 h-6 inline-flex items-center gap-1 px-2 text-[11px] font-medium rounded border border-[#cfc8bc] dark:border-[#303030] bg-white dark:bg-[#1c1c1c] text-[#1d4e89] dark:text-[#93c5fd] hover:border-[#1d4e89] whitespace-nowrap cursor-pointer"
                 >
                   <ArrowLeftRight className="w-3 h-3" />
                   <span>{activePillarMeta.sibling.label}</span>
@@ -2595,7 +2621,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setHhraMcdaOpen(true)}
-                className="hidden xl:inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border border-[#cfc8bc] dark:border-[#2e2e2e] bg-white dark:bg-[#1a1a1a] text-[#524d46] dark:text-[#b6b0a6] hover:border-[#b91c1c]"
+                className="hidden xl:inline-flex items-center gap-1 h-6 px-2 text-[11px] font-medium rounded border border-[#cfc8bc] dark:border-[#2e2e2e] bg-white dark:bg-[#1a1a1a] text-[#524d46] dark:text-[#b6b0a6] hover:border-[#b91c1c] whitespace-nowrap cursor-pointer"
               >
                 <HeartPulse className="w-3 h-3 text-[#b91c1c] dark:text-[#f87171]" />
                 HHRA
@@ -2603,7 +2629,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setFieldOpsOpen(true)}
-                className="hidden xl:inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border border-[#cfc8bc] dark:border-[#2e2e2e] bg-white dark:bg-[#1a1a1a] text-[#524d46] dark:text-[#b6b0a6] hover:border-[#0f766e]"
+                className="hidden xl:inline-flex items-center gap-1 h-6 px-2 text-[11px] font-medium rounded border border-[#cfc8bc] dark:border-[#2e2e2e] bg-white dark:bg-[#1a1a1a] text-[#524d46] dark:text-[#b6b0a6] hover:border-[#0f766e] whitespace-nowrap cursor-pointer"
               >
                 <ClipboardList className="w-3 h-3 text-[#0f766e] dark:text-[#34d399]" />
                 CoC
@@ -2611,7 +2637,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setReviewLogOpen(true)}
-                className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border border-[#cfc8bc] dark:border-[#2e2e2e] bg-white dark:bg-[#1a1a1a] text-[#524d46] dark:text-[#b6b0a6] hover:border-[#0f766e]"
+                className="hidden sm:inline-flex items-center gap-1 h-6 px-2 text-[11px] font-medium rounded border border-[#cfc8bc] dark:border-[#2e2e2e] bg-white dark:bg-[#1a1a1a] text-[#524d46] dark:text-[#b6b0a6] hover:border-[#0f766e] whitespace-nowrap cursor-pointer"
               >
                 <CheckSquare className="w-3 h-3 text-[#0f766e] dark:text-[#34d399]" />
                 Review Log
@@ -2619,7 +2645,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setTimelineOpen(true)}
-                className="hidden md:inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border border-[#cfc8bc] dark:border-[#2e2e2e] bg-white dark:bg-[#1a1a1a] text-[#524d46] dark:text-[#b6b0a6] hover:border-[#7a1632]"
+                className="hidden md:inline-flex items-center gap-1 h-6 px-2 text-[11px] font-medium rounded border border-[#cfc8bc] dark:border-[#2e2e2e] bg-white dark:bg-[#1a1a1a] text-[#524d46] dark:text-[#b6b0a6] hover:border-[#7a1632] whitespace-nowrap cursor-pointer"
               >
                 <History className="w-3 h-3 text-[#7a1632] dark:text-[#f87171]" />
                 Timeline
@@ -2627,24 +2653,17 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setSplitCompareOpen(true)}
-                className="hidden md:inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border border-[#cfc8bc] dark:border-[#2e2e2e] bg-white dark:bg-[#1a1a1a] text-[#524d46] dark:text-[#b6b0a6] hover:border-[#1d4e89]"
+                className="hidden sm:inline-flex items-center gap-1 h-6 px-2 text-[11px] font-medium rounded border border-[#cfc8bc] dark:border-[#2e2e2e] bg-white dark:bg-[#1a1a1a] text-[#524d46] dark:text-[#b6b0a6] hover:border-[#1d4e89] whitespace-nowrap cursor-pointer"
               >
                 <Columns2 className="w-3 h-3 text-[#1d4e89] dark:text-[#93c5fd]" />
                 Compare
               </button>
               <button
                 type="button"
-                onClick={() => setExportHubOpen(true)}
-                className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border border-[#cfc8bc] dark:border-[#2e2e2e] bg-white dark:bg-[#1a1a1a] text-[#524d46] dark:text-[#b6b0a6] hover:border-[#0f766e]"
-              >
-                <FileSpreadsheet className="w-3 h-3 text-[#0f766e] dark:text-[#34d399]" />
-                Export Hub
-              </button>
-              <button
-                type="button"
                 onClick={() => setShortcutsOpen(true)}
                 title="Keyboard Shortcuts (?)"
-                className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] font-mono rounded border border-[#cfc8bc] dark:border-[#2e2e2e] bg-white dark:bg-[#1a1a1a] text-[#524d46] dark:text-[#b6b0a6] hover:border-[#18181b] dark:hover:border-white"
+                aria-label="Keyboard Shortcuts"
+                className="h-6 w-6 inline-flex items-center justify-center text-[11px] font-mono rounded border border-[#cfc8bc] dark:border-[#2e2e2e] bg-white dark:bg-[#1a1a1a] text-[#524d46] dark:text-[#b6b0a6] hover:border-[#18181b] dark:hover:border-white cursor-pointer"
               >
                 ?
               </button>
@@ -3065,8 +3084,26 @@ export default function App() {
       {/* Quiet Editorial Footer */}
       <footer className="border-t border-[#cfc8bc] dark:border-[#242424] bg-[#f4f1ea] dark:bg-[#141414] mt-8">
         <div className="max-w-[1440px] mx-auto px-6 py-4 flex flex-wrap items-center justify-between gap-4 text-xs text-[#645f57] dark:text-[#9c968d]">
-          <div>
-            Telluris CLM · Causal-Stochastic Contaminated Land Decision Science Workbench
+          <div className="flex flex-wrap items-center gap-3">
+            <span>Telluris CLM · Causal-Stochastic Contaminated Land Decision Science Workbench</span>
+            <span aria-hidden="true" className="hidden sm:inline">·</span>
+            <button
+              type="button"
+              onClick={() => openPrivacyCenter('overview')}
+              className="inline-flex items-center gap-1 hover:text-[#18181b] dark:hover:text-white underline-offset-2 hover:underline cursor-pointer"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-[#0f766e] dark:text-[#34d399]" />
+              Privacy &amp; Quantum Shield
+            </button>
+            <span aria-hidden="true">·</span>
+            <button
+              type="button"
+              onClick={() => openDataManagement('inventory')}
+              className="inline-flex items-center gap-1 hover:text-[#18181b] dark:hover:text-white underline-offset-2 hover:underline cursor-pointer"
+            >
+              <Database className="w-3.5 h-3.5 text-[#9a7332] dark:text-[#d4a853]" />
+              Data Management &amp; Vault
+            </button>
           </div>
           <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
             <span>{site.code}</span>
@@ -3304,6 +3341,8 @@ export default function App() {
             onOpenGeochemGsr={openGeochemGsr}
             onOpenSubsurface3d={openSubsurface3d}
             onOpenExecutiveClosure={openExecutiveClosure}
+            onOpenPrivacyCenter={openPrivacyCenter}
+            onOpenDataManagement={openDataManagement}
             onOpenFieldDeliverables={openFieldDeliverables}
             onOpenPractitionerStudio={openPractitionerStudio}
             onOpenRegulatoryQaStudio={openRegulatoryQaStudio}
@@ -3618,6 +3657,8 @@ export default function App() {
             onOpenGeochemGsr={openGeochemGsr}
             onOpenSubsurface3d={openSubsurface3d}
             onOpenExecutiveClosure={openExecutiveClosure}
+            onOpenPrivacyCenter={openPrivacyCenter}
+            onOpenDataManagement={openDataManagement}
             onOpenFieldDeliverables={openFieldDeliverables}
             onOpenPractitionerStudio={openPractitionerStudio}
             onOpenRegulatoryQaStudio={openRegulatoryQaStudio}
@@ -3643,6 +3684,37 @@ export default function App() {
             onOpenVerification={() => openDrawer('verification')}
             onOpenParity={() => openDrawer('parity')}
             onDownloadOverleafZip={handleQuickOverleafZip}
+          />
+        </Suspense>
+      )}
+
+      {privacyModalOpen && (
+        <Suspense fallback={null}>
+          <PrivacyModal
+            open={privacyModalOpen}
+            onClose={() => setPrivacyModalOpen(false)}
+            initialTab={privacyModalTab}
+            isSignedIn={Boolean(authUser)}
+            userEmail={authUser?.email ?? null}
+            onOpenDataManagement={(t) => openDataManagement(t)}
+            onSettingsChanged={(next) => setPrivacySettings(next)}
+          />
+        </Suspense>
+      )}
+
+      {dataMgmtOpen && (
+        <Suspense fallback={null}>
+          <DataManagementModal
+            open={dataMgmtOpen}
+            onClose={() => setDataMgmtOpen(false)}
+            initialTab={dataMgmtTab}
+            isSignedIn={Boolean(authUser)}
+            userEmail={authUser?.email ?? null}
+            onOpenPrivacyCenter={(t) => openPrivacyCenter(t)}
+            onWorkspaceDataMutated={() => {
+              setFieldLogVersion((v) => v + 1);
+              setPlaybookVersion((v) => v + 1);
+            }}
           />
         </Suspense>
       )}

@@ -141,6 +141,8 @@ export const FormulaInspectorCard: React.FC<FormulaInspectorCardProps> = ({
       katex.renderToString('f(x)', {
         displayMode: false,
         throwOnError: false,
+        trust: false,
+        maxExpand: 500,
       }),
     []
   );

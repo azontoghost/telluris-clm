@@ -84,6 +84,8 @@ interface ToolsDrawerModalProps {
   onOpenExecutiveClosure?: (
     tab?: 'liability' | 'gantt' | 'visl' | 'audit_tracker' | 'tradeoff' | 'plate_composer'
   ) => void;
+  onOpenPrivacyCenter?: (tab?: 'overview' | 'controls' | 'quantum_shield') => void;
+  onOpenDataManagement?: (tab?: 'inventory' | 'vault' | 'backup' | 'erasure') => void;
   onOpenFieldRisk?: () => void;
   onOpenFieldPad?: () => void;
   onOpenPlaybooks?: () => void;
@@ -162,6 +164,8 @@ export const ToolsDrawerModal: React.FC<ToolsDrawerModalProps> = ({
   onOpenFieldDeliverables,
   onOpenSubsurface3d,
   onOpenExecutiveClosure,
+  onOpenPrivacyCenter,
+  onOpenDataManagement,
   onOpenFieldRisk,
   onOpenFieldPad,
   onOpenPlaybooks,
@@ -883,6 +887,36 @@ export const ToolsDrawerModal: React.FC<ToolsDrawerModalProps> = ({
         icon: <FileCode2 className="w-4 h-4 text-[#1d4e89] dark:text-[#60a5fa]" />,
         onTrigger: onExportOverleafKit,
       },
+      ...(onOpenPrivacyCenter
+        ? [
+            {
+              id: 'privacy-quantum-shield',
+              label: 'Privacy & Quantum Security Center',
+              description:
+                'Configure local-only mode, PII redaction, retention policy & run live ML-KEM-1024 / ML-DSA-87 self-tests.',
+              category: 'Governance & Exports' as const,
+              keywords: 'privacy security quantum ml-kem ml-dsa aes encryption shield hacking gdpr',
+              badge: 'PQ-256',
+              icon: <ShieldCheck className="w-4 h-4 text-[#0f766e] dark:text-[#34d399]" />,
+              onTrigger: () => onOpenPrivacyCenter('overview'),
+            },
+          ]
+        : []),
+      ...(onOpenDataManagement
+        ? [
+            {
+              id: 'data-management-vault',
+              label: 'Data Management & Quantum Vault',
+              description:
+                'Inspect storage bytes, lock sensitive records with AES-256-GCM, export ML-DSA-87 backups, or erase cloud/local data.',
+              category: 'Governance & Exports' as const,
+              keywords: 'data management storage vault encrypt backup restore erase delete gdpr cloud',
+              badge: 'VAULT',
+              icon: <Database className="w-4 h-4 text-[#b91c1c] dark:text-[#f87171]" />,
+              onTrigger: () => onOpenDataManagement('inventory'),
+            },
+          ]
+        : []),
       {
         id: 'client-briefing',
         label: 'Client Read-Only Briefing Mode',
@@ -992,6 +1026,8 @@ export const ToolsDrawerModal: React.FC<ToolsDrawerModalProps> = ({
       onOpenShortcuts,
       onOpenSpotlightTour,
       onOpenTechnicalTour,
+      onOpenPrivacyCenter,
+      onOpenDataManagement,
     ]
   );
 

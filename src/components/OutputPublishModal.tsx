@@ -127,9 +127,11 @@ const TexDisplay: React.FC<{ tex: string; eqNum: string }> = ({ tex, eqNum }) =>
         displayMode: true,
         throwOnError: false,
         strict: false,
+        trust: false,
+        maxExpand: 500,
       });
     } catch {
-      return tex;
+      return tex.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     }
   }, [tex]);
 

@@ -7,7 +7,7 @@ test.describe('Telluris CLM Workbench E2E & Visual Regression', () => {
 
     await page.goto('/');
     await expect(page.getByText('Telluris CLM').first()).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Tools' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Tools', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Export Kit' })).toBeVisible();
 
     for (const label of [
@@ -50,7 +50,7 @@ test.describe('Telluris CLM Workbench E2E & Visual Regression', () => {
 
   test('3. Tools popover, Scenario A/B bar toggle, and Dark/Cream theme switch work', async ({ page }) => {
     await page.goto('/');
-    await page.getByRole('button', { name: 'Tools' }).click();
+    await page.getByRole('button', { name: 'Tools', exact: true }).click();
     await expect(page.getByText('Scenario A/B Comparison Bar')).toBeVisible();
     await page.getByText('Scenario A/B Comparison Bar').click();
     await expect(page.getByText('Scenario A/B Diff:')).toBeVisible();

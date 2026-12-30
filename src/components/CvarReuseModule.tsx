@@ -57,6 +57,8 @@ interface CvarReuseModuleProps {
     cvar95: number;
   }) => void;
   onOpenFieldRisk?: (tab: 'mna' | 'redox' | 'era' | 'gantt') => void;
+  onOpenRemediationDesign?: (tab?: 'pt' | 'napl' | 'pfas' | 'sve') => void;
+  onOpenPractitionerStudio?: (tab?: 'edd' | 'lithology' | 'screening' | 'boq') => void;
 }
 
 const DEFAULT_PARAMS: CvarParams = {
@@ -81,6 +83,8 @@ export const CvarReuseModule: React.FC<CvarReuseModuleProps> = React.memo(({
   personaMode = 'research',
   onCascadeUpdate,
   onOpenFieldRisk,
+  onOpenRemediationDesign,
+  onOpenPractitionerStudio,
 }) => {
   const [params, setParams] = useState<CvarParams>(DEFAULT_PARAMS);
   const [chartTab, setChartTab] = useState<'frontier' | 'censoring_panels' | 'latex'>('frontier');
@@ -778,10 +782,11 @@ export const CvarReuseModule: React.FC<CvarReuseModuleProps> = React.memo(({
               value={`${(result.currentNode.directCostAud / 1000).toFixed(1)}k ${result.currency}`}
               sublabel={`Saves ${(result.savingsVsLandfillAud / 1000).toFixed(1)}k (${result.savingsPct.toFixed(1)}%) vs landfill`}
               valueClassName="text-[#0f766e] dark:text-[#34d399]"
-              formulaExpr="Cost = Σ_{b,p} c_p · x_{b,p}  s.t. Σ_p x_{b,p} = V_b"
+              formulaExpr="\mathrm{Cost} = \sum_{b,p} c_p \, x_{b,p} \quad \text{s.t.} \quad \sum_p x_{b,p} = V_b"
+              equationNumber="(C.1)"
               inputs={[
-                { symbol: 'V_tot', label: 'Stockpile', value: `${result.totalVolumeM3.toFixed(0)} m³` },
-                { symbol: 'Landfill', label: 'All-Landfill', value: `${(result.naiveLandfillCostAud / 1000).toFixed(1)}k` },
+                { symbol: 'V_{\\mathrm{tot}}', label: 'Stockpile', value: `${result.totalVolumeM3.toFixed(0)} m³` },
+                { symbol: 'C_{\\mathrm{LF}}', label: 'All-Landfill', value: `${(result.naiveLandfillCostAud / 1000).toFixed(1)}k` },
               ]}
               sensitivityDriver="Reuse blend cap & sub-lot censoring rate"
               sourceModel="Model C · DRO-CVaR LP"
@@ -790,10 +795,11 @@ export const CvarReuseModule: React.FC<CvarReuseModuleProps> = React.memo(({
               label={`${(params.alpha * 100).toFixed(0)}% Tail Liability CVaR`}
               value={`${(result.currentNode.cvarAud / 1000).toFixed(2)}k ${result.currency}`}
               sublabel={`Total Obj: ${(result.currentNode.totalObjectiveAud / 1000).toFixed(1)}k ${result.currency}`}
-              formulaExpr="CVaR_α = η + (1/(1−α)S) Σ_s [L_s(x) − η]_+ + ε_W ||x||₂"
+              formulaExpr="\mathrm{CVaR}_{\alpha} = \eta + \frac{1}{(1-\alpha)S}\sum_{s=1}^{S}\!\left[L_s(\mathbf{x}) - \eta\right]_+ + \varepsilon_W \|\mathbf{x}\|_2"
+              equationNumber="(C.2)"
               inputs={[
-                { symbol: 'γ', label: 'Risk Aversion', value: params.riskAversionGamma.toFixed(2) },
-                { symbol: 'ε_W', label: 'Wasserstein', value: (params.wassersteinRadius ?? 0).toFixed(2) },
+                { symbol: '\\gamma', label: 'Risk Aversion', value: params.riskAversionGamma.toFixed(2) },
+                { symbol: '\\varepsilon_W', label: 'Wasserstein', value: (params.wassersteinRadius ?? 0).toFixed(2) },
               ]}
               sensitivityDriver="Risk aversion γ & Wasserstein ambiguity ε_W"
               sourceModel="Rockafellar-Uryasev"
@@ -803,10 +809,11 @@ export const CvarReuseModule: React.FC<CvarReuseModuleProps> = React.memo(({
               value={`${result.currentNode.shadowPriceReuse.toFixed(2)} ${result.currency}/u`}
               sublabel={`Encap dual: ${result.currentNode.shadowPriceEncap.toFixed(2)}`}
               valueClassName="text-[#b91c1c] dark:text-[#f87171]"
-              formulaExpr="λ_reuse = −∂J*(x) / ∂C_blend_reuse"
+              formulaExpr="\lambda_{\mathrm{reuse}} = -\frac{\partial J^*(\mathbf{x})}{\partial \bar{\tau}_{\mathrm{reuse}}}"
+              equationNumber="(C.3)"
               inputs={[
-                { symbol: 'C_reuse', label: 'Reuse Ceiling', value: `${params.reuseBlendCap.toFixed(1)} ${result.unit}` },
-                { symbol: 'C_encap', label: 'Encap Ceiling', value: `${params.encapBlendCap.toFixed(1)} ${result.unit}` },
+                { symbol: '\\bar{\\tau}_{\\mathrm{reuse}}', label: 'Reuse Ceiling', value: `${params.reuseBlendCap.toFixed(1)} ${result.unit}` },
+                { symbol: '\\bar{\\tau}_{\\mathrm{encap}}', label: 'Encap Ceiling', value: `${params.encapBlendCap.toFixed(1)} ${result.unit}` },
               ]}
               sensitivityDriver="Statutory End-of-Waste threshold"
               sourceModel="LP Dual Sensitivity"
@@ -815,10 +822,11 @@ export const CvarReuseModule: React.FC<CvarReuseModuleProps> = React.memo(({
               label="Diverted from Landfill"
               value={`${(((result.currentNode.volReuseM3 + result.currentNode.volEncapM3) / Math.max(1, result.totalVolumeM3)) * 100).toFixed(0)}%`}
               sublabel={`${(result.currentNode.volReuseM3 + result.currentNode.volEncapM3).toFixed(0)} m³ · Knee γ = ${kneeNode.gamma.toFixed(2)}`}
-              formulaExpr="Divert_% = 100 · (V_reuse + V_encap) / V_total"
+              formulaExpr="\mathrm{Divert}_{\%} = 100 \cdot \frac{V_{\mathrm{reuse}} + V_{\mathrm{encap}}}{V_{\mathrm{total}}}"
+              equationNumber="(C.4)"
               inputs={[
-                { symbol: 'V_reuse', label: 'Beneficial Reuse', value: `${result.currentNode.volReuseM3.toFixed(0)} m³` },
-                { symbol: 'V_encap', label: 'Encap Fill', value: `${result.currentNode.volEncapM3.toFixed(0)} m³` },
+                { symbol: 'V_{\\mathrm{reuse}}', label: 'Beneficial Reuse', value: `${result.currentNode.volReuseM3.toFixed(0)} m³` },
+                { symbol: 'V_{\\mathrm{encap}}', label: 'Encap Fill', value: `${result.currentNode.volEncapM3.toFixed(0)} m³` },
               ]}
               sensitivityDriver="Sub-lot L2 posterior upper tail"
               sourceModel="Mass Balance"
@@ -1941,6 +1949,8 @@ export const CvarReuseModule: React.FC<CvarReuseModuleProps> = React.memo(({
           receipt={receipt ?? 'sha256:live'}
           cvar={result}
           onOpenFieldRisk={onOpenFieldRisk}
+          onOpenRemediationDesign={onOpenRemediationDesign}
+          onOpenPractitionerStudio={onOpenPractitionerStudio}
         />
       </div>
     </div>
@@ -1953,7 +1963,17 @@ const LifecycleCarbonLedgerCard: React.FC<{
   receipt: string;
   cvar: ReturnType<typeof solveCvarReuse>;
   onOpenFieldRisk?: (tab: 'mna' | 'redox' | 'era' | 'gantt') => void;
-}> = ({ site, jurisdiction, receipt, cvar, onOpenFieldRisk }) => {
+  onOpenRemediationDesign?: (tab?: 'pt' | 'napl' | 'pfas' | 'sve') => void;
+  onOpenPractitionerStudio?: (tab?: 'edd' | 'lithology' | 'screening' | 'boq') => void;
+}> = ({
+  site,
+  jurisdiction,
+  receipt,
+  cvar,
+  onOpenFieldRisk,
+  onOpenRemediationDesign,
+  onOpenPractitionerStudio,
+}) => {
   const [discountRate, setDiscountRate] = useState(0.05);
   const [haulKm, setHaulKm] = useState(85);
   const [carbonPrice, setCarbonPrice] = useState(95);
@@ -2158,15 +2178,35 @@ const LifecycleCarbonLedgerCard: React.FC<{
                 (incl. 15% contingency)
               </div>
             </div>
-            {onOpenFieldRisk && (
-              <button
-                type="button"
-                onClick={() => onOpenFieldRisk('gantt')}
-                className="px-3 py-1.5 rounded text-xs font-semibold bg-[#1d4e89] hover:bg-[#163d6b] text-white transition-colors whitespace-nowrap shrink-0"
-              >
-                Open Full Gantt Planner →
-              </button>
-            )}
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {onOpenRemediationDesign && (
+                <button
+                  type="button"
+                  onClick={() => onOpenRemediationDesign('pfas')}
+                  className="px-3 py-1.5 rounded text-xs font-semibold border border-[#0f766e] text-[#0f766e] dark:text-[#2dd4bf] hover:bg-[#0f766e]/10 transition-colors whitespace-nowrap"
+                >
+                  PFAS Train Sizer
+                </button>
+              )}
+              {onOpenPractitionerStudio && (
+                <button
+                  type="button"
+                  onClick={() => onOpenPractitionerStudio('boq')}
+                  className="px-3 py-1.5 rounded text-xs font-semibold border border-[#9f1d35] text-[#9f1d35] dark:text-[#fb7185] hover:bg-[#9f1d35]/10 transition-colors whitespace-nowrap"
+                >
+                  BoQ Cost Estimator
+                </button>
+              )}
+              {onOpenFieldRisk && (
+                <button
+                  type="button"
+                  onClick={() => onOpenFieldRisk('gantt')}
+                  className="px-3 py-1.5 rounded text-xs font-semibold bg-[#1d4e89] hover:bg-[#163d6b] text-white transition-colors whitespace-nowrap"
+                >
+                  Open Full Gantt Planner →
+                </button>
+              )}
+            </div>
           </div>
         );
       })()}

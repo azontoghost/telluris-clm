@@ -21,6 +21,11 @@ import {
 import { FormulaInspectorCard } from './FormulaInspectorCard';
 import type { ActiveModuleId } from '../utils/reproducibility';
 import {
+  loadPinnedFavorites,
+  savePinnedFavorites,
+  type FavoriteToolId,
+} from '../models/portfolioCsmAndSnapshots';
+import {
   AlertTriangle,
   ArrowDown,
   ArrowRight,
@@ -42,6 +47,7 @@ import {
   Layers,
   LayoutGrid,
   MapPin,
+  Pin,
   Scale,
   Search,
   ShieldCheck,
@@ -74,6 +80,23 @@ interface CommandHomeDashboardProps {
   onOpenToolsDrawer?: () => void;
   onOpenFieldRisk?: () => void;
   onOpenPlaybooks?: () => void;
+  onTriggerFavorite?: (toolId: FavoriteToolId) => void;
+  onOpenGeochemGsr?: (tab?: 'domenico' | 'piper' | 'ssl_daf' | 'thermal_as' | 'gsr' | 'ltmo' | 'gradient' | 'era') => void;
+  onOpenFieldDeliverables?: (tab?: 'borehole_log' | 'hydrograph' | 'calc_brief' | 'batch_drop') => void;
+  coupledGradient?: { gradientI: number; bearingDeg: number; compass: string } | null;
+  coupledGsr?: { totalTco2e: number; remedyLabel: string } | null;
+  coupledLtmo?: { tenYrSavings: number; droppedWells: number } | null;
+  coupledPlumeLengthM?: number | null;
+  onOpenSubsurface3d?: (
+    tab?: 'flow_2d' | 'block_3d' | 'voronoi_transect' | 'dewatering' | 'landfill_gas' | 'mass_flux_saff'
+  ) => void;
+  onOpenExecutiveClosure?: (
+    tab?: 'liability' | 'gantt' | 'visl' | 'audit_tracker' | 'tradeoff' | 'plate_composer'
+  ) => void;
+  coupledCapturePct?: number | null;
+  coupledMassDischargeGDay?: number | null;
+  coupledLiabilityP80K?: number | null;
+  coupledScheduleMo?: number | null;
   playbookVersion?: number;
 }
 
@@ -178,8 +201,63 @@ export const CommandHomeDashboard: React.FC<CommandHomeDashboardProps> = React.m
     onOpenToolsDrawer,
     onOpenFieldRisk,
     onOpenPlaybooks,
+    onTriggerFavorite,
+    onOpenGeochemGsr,
+    onOpenFieldDeliverables,
+    coupledGradient = null,
+    coupledGsr = null,
+    coupledLtmo = null,
+    coupledPlumeLengthM = null,
+    onOpenSubsurface3d,
+    onOpenExecutiveClosure,
+    coupledCapturePct = null,
+    coupledMassDischargeGDay = null,
+    coupledLiabilityP80K = null,
+    coupledScheduleMo = null,
     playbookVersion = 0,
   }) => {
+    const [pinnedFavs, setPinnedFavs] = useState<FavoriteToolId[]>(() => loadPinnedFavorites());
+    const [editingFavs, setEditingFavs] = useState(false);
+
+    const FAVORITE_CATALOG: { id: FavoriteToolId; label: string }[] = [
+      { id: 'remediation_pt', label: 'P&T Capture' },
+      { id: 'remediation_vi', label: 'Vapor Intrusion (J&E)' },
+      { id: 'remediation_isco', label: 'ISCO / ISCR Dosing' },
+      { id: 'remediation_aquifer', label: 'Aquifer K/T/S Test' },
+      { id: 'flow_2d', label: '2D Flow Sandbox' },
+      { id: 'block_3d', label: '3D Block Explorer' },
+      { id: 'voronoi_transect', label: 'Voronoi Transect' },
+      { id: 'domenico_plume', label: 'Domenico 3D Plume' },
+      { id: 'piper_redox', label: 'Piper & Redox Lab' },
+      { id: 'gsr_carbon', label: 'GSR Carbon Footprint' },
+      { id: 'ltmo_opt', label: 'LTMO Network Opt.' },
+      { id: 'grad_contour', label: 'Hydraulic Gradient' },
+      { id: 'liability_e2137', label: 'ASTM E2137 Reserve' },
+      { id: 'gantt_bids', label: 'Gantt & Bid Leveling' },
+      { id: 'plate_composer', label: '300-DPI Plate Composer' },
+      { id: 'proucl', label: 'ProUCL 95% UCL' },
+      { id: 'parcc_qa', label: 'PARCC Lab QA/QC' },
+      { id: 'waste_tclp', label: 'TCLP Waste Class' },
+      { id: 'rap_pdf', label: 'Phase II RAP PDF' },
+      { id: 'csm_builder', label: '2D CSM Builder' },
+      { id: 'portfolio_matrix', label: 'Portfolio Capital' },
+      { id: 'chem_desk', label: 'Chem & Unit Desk' },
+      { id: 'edd_importer', label: 'Lab EDD Importer' },
+      { id: 'boq_estimator', label: 'BoQ Estimator' },
+      { id: 'borehole_log', label: 'USCS Well Log' },
+      { id: 'hydrograph_overlay', label: 'Hydrograph Overlay' },
+      { id: 'calc_brief_pdf', label: 'PE Calc Brief PDF' },
+      { id: 'field_pad', label: 'Field Bore Pad' },
+    ];
+
+    const toggleFavoritePin = (id: FavoriteToolId) => {
+      setPinnedFavs((prev) => {
+        const exists = prev.includes(id);
+        const next = exists ? prev.filter((x) => x !== id) : [...prev, id].slice(0, 6);
+        savePinnedFavorites(next);
+        return next;
+      });
+    };
     const [layoutConfig, setLayoutConfig] = useState<HomeLayoutConfig>(() => loadHomeLayout());
     const [customizeLayout, setCustomizeLayout] = useState(false);
     const [lens, setLens] = useState<AudienceLens>(
@@ -1088,6 +1166,62 @@ export const CommandHomeDashboard: React.FC<CommandHomeDashboardProps> = React.m
               )}
             </div>
 
+            {/* Pin-Your-Favorites Customizable Daily Tool Bar */}
+            {onTriggerFavorite && (
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="inline-flex items-center gap-1 text-[10px] font-mono uppercase tracking-wider text-[#645f57] dark:text-[#9c968d] mr-1">
+                    <Pin className="w-3 h-3 text-[#9f1d35] dark:text-[#f87171]" />
+                    Pinned
+                  </span>
+                  {pinnedFavs.map((fid) => {
+                    const meta = FAVORITE_CATALOG.find((c) => c.id === fid);
+                    if (!meta) return null;
+                    return (
+                      <button
+                        key={fid}
+                        type="button"
+                        onClick={() => onTriggerFavorite(fid)}
+                        className="px-2.5 py-1 text-[11px] font-medium rounded border border-[#cfc8bc] dark:border-[#303030] bg-white dark:bg-[#1a1a1a] text-[#18181b] dark:text-[#f3f1ec] hover:border-[#1d4e89] hover:text-[#1d4e89] dark:hover:text-[#93c5fd] transition-colors whitespace-nowrap"
+                      >
+                        {meta.label}
+                      </button>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    onClick={() => setEditingFavs((v) => !v)}
+                    className="px-2 py-1 text-[10px] font-mono rounded border border-dashed border-[#bfb8ab] dark:border-[#3a3a3a] text-[#645f57] dark:text-[#a8a298] hover:border-[#18181b]"
+                  >
+                    {editingFavs ? 'Done' : '+ Pin Tools (max 6)'}
+                  </button>
+                </div>
+
+                {editingFavs && (
+                  <div className="p-2.5 rounded border border-[#d6d0c4] dark:border-[#2e2e2e] bg-[#faf8f4] dark:bg-[#1a1a1a] flex flex-wrap gap-1.5">
+                    {FAVORITE_CATALOG.map((item) => {
+                      const active = pinnedFavs.includes(item.id);
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => toggleFavoritePin(item.id)}
+                          className={`px-2 py-1 rounded text-[11px] font-medium border transition-colors ${
+                            active
+                              ? 'bg-[#1d4e89] text-white border-[#1d4e89]'
+                              : 'bg-white dark:bg-[#222] text-[#524d46] dark:text-[#a8a298] border-[#cfc8bc] dark:border-[#333]'
+                          }`}
+                        >
+                          {active ? '✓ ' : '+ '}
+                          {item.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Active Site Closure Playbook & Sign-Off Progress Strip */}
             <div className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 rounded-md border border-[#d6d0c4] dark:border-[#2a2a2a] bg-[#faf8f4] dark:bg-[#1a1a1a]">
               <div className="flex flex-wrap items-center gap-3 min-w-0 flex-1">
@@ -1131,6 +1265,232 @@ export const CommandHomeDashboard: React.FC<CommandHomeDashboardProps> = React.m
                 )}
               </div>
             </div>
+
+            {/* Live Geochemistry, Sustainability & Field Deliverables Summary Strip */}
+            {(onOpenGeochemGsr || onOpenFieldDeliverables) && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => onOpenGeochemGsr?.('domenico')}
+                  className="text-left px-3 py-2.5 rounded-md border border-[#d6d0c4] dark:border-[#2a2a2a] bg-[#faf8f4] dark:bg-[#1a1a1a] hover:border-[#0f766e] dark:hover:border-[#34d399] transition-colors group"
+                >
+                  <div className="flex items-center justify-between gap-2 text-[10px] font-mono uppercase tracking-wider text-[#645f57] dark:text-[#9c968d]">
+                    <span>Domenico 3D Plume</span>
+                    <ArrowRight className="w-3 h-3 opacity-60 group-hover:translate-x-0.5 transition-transform" />
+                  </div>
+                  <div className="mt-1 flex items-baseline gap-1.5">
+                    <span className="font-mono text-sm font-bold text-[#18181b] dark:text-[#f3f1ec] tabular-nums">
+                      {coupledPlumeLengthM !== null
+                        ? `${coupledPlumeLengthM.toFixed(0)} m`
+                        : `${Math.round(site.groundTruth.seepageVelocityMYr * 8)} m`}
+                    </span>
+                    <span className="text-[10px] font-mono text-[#0f766e] dark:text-[#34d399]">
+                      {coupledPlumeLengthM !== null ? 'Coupled' : 'Baseline'}
+                    </span>
+                  </div>
+                  <div className="text-[10px] text-[#645f57] dark:text-[#9c968d] truncate">
+                    3D dispersion · Bateman PCE→VC · Piper/Redox
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onOpenGeochemGsr?.('gradient')}
+                  className="text-left px-3 py-2.5 rounded-md border border-[#d6d0c4] dark:border-[#2a2a2a] bg-[#faf8f4] dark:bg-[#1a1a1a] hover:border-[#1d4e89] dark:hover:border-[#60a5fa] transition-colors group"
+                >
+                  <div className="flex items-center justify-between gap-2 text-[10px] font-mono uppercase tracking-wider text-[#645f57] dark:text-[#9c968d]">
+                    <span>Hydraulic Gradient (OLS)</span>
+                    <Compass className="w-3 h-3 text-[#1d4e89] dark:text-[#60a5fa]" />
+                  </div>
+                  <div className="mt-1 flex items-baseline gap-1.5">
+                    <span className="font-mono text-sm font-bold text-[#18181b] dark:text-[#f3f1ec] tabular-nums">
+                      {coupledGradient
+                        ? `i = ${coupledGradient.gradientI.toFixed(4)}`
+                        : 'i = 0.0082'}
+                    </span>
+                    <span className="text-[10px] font-mono text-[#1d4e89] dark:text-[#93c5fd]">
+                      {coupledGradient
+                        ? `${coupledGradient.bearingDeg.toFixed(0)}° ${coupledGradient.compass}`
+                        : '124° SE'}
+                    </span>
+                  </div>
+                  <div className="text-[10px] text-[#645f57] dark:text-[#9c968d] truncate">
+                    Potentiometric contours → P&amp;T, SSL/DAF &amp; CSM
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onOpenGeochemGsr?.(coupledLtmo ? 'ltmo' : 'gsr')}
+                  className="text-left px-3 py-2.5 rounded-md border border-[#d6d0c4] dark:border-[#2a2a2a] bg-[#faf8f4] dark:bg-[#1a1a1a] hover:border-[#0f766e] dark:hover:border-[#34d399] transition-colors group"
+                >
+                  <div className="flex items-center justify-between gap-2 text-[10px] font-mono uppercase tracking-wider text-[#645f57] dark:text-[#9c968d]">
+                    <span>GSR Carbon &amp; LTMO</span>
+                    <TrendingDown className="w-3 h-3 text-[#0f766e] dark:text-[#34d399]" />
+                  </div>
+                  <div className="mt-1 flex items-baseline gap-2">
+                    <span className="font-mono text-sm font-bold text-[#18181b] dark:text-[#f3f1ec] tabular-nums">
+                      {coupledGsr ? `${coupledGsr.totalTco2e.toFixed(0)} tCO₂e` : 'Scope 1–3'}
+                    </span>
+                    <span className="text-[10px] font-mono text-[#0f766e] dark:text-[#34d399] tabular-nums">
+                      {coupledLtmo
+                        ? `-${jurisdiction.currency} ${(coupledLtmo.tenYrSavings / 1000).toFixed(0)}k`
+                        : 'MAROS Opt.'}
+                    </span>
+                  </div>
+                  <div className="text-[10px] text-[#645f57] dark:text-[#9c968d] truncate">
+                    ASTM E2893 carbon · LOO redundancy · ERA HC5
+                  </div>
+                </button>
+
+                <div className="px-3 py-2.5 rounded-md border border-[#d6d0c4] dark:border-[#2a2a2a] bg-[#faf8f4] dark:bg-[#1a1a1a] flex flex-col justify-between gap-1.5">
+                  <div className="flex items-center justify-between gap-2 text-[10px] font-mono uppercase tracking-wider text-[#645f57] dark:text-[#9c968d]">
+                    <span>Field Deliverables &amp; CSV</span>
+                    <Layers className="w-3 h-3 text-[#9f1d35] dark:text-[#f87171]" />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => onOpenFieldDeliverables?.('borehole_log')}
+                      className="px-2 py-0.5 text-[10px] font-semibold rounded border border-[#cfc8bc] dark:border-[#333] bg-white dark:bg-[#222] text-[#18181b] dark:text-[#f3f1ec] hover:border-[#0f766e]"
+                    >
+                      USCS Log
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onOpenFieldDeliverables?.('hydrograph')}
+                      className="px-2 py-0.5 text-[10px] font-semibold rounded border border-[#cfc8bc] dark:border-[#333] bg-white dark:bg-[#222] text-[#18181b] dark:text-[#f3f1ec] hover:border-[#1d4e89]"
+                    >
+                      Hydrograph
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onOpenFieldDeliverables?.('calc_brief')}
+                      className="px-2 py-0.5 text-[10px] font-semibold rounded border border-[#cfc8bc] dark:border-[#333] bg-white dark:bg-[#222] text-[#9f1d35] dark:text-[#f87171] hover:border-[#9f1d35]"
+                    >
+                      PE PDF
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onOpenFieldDeliverables?.('batch_drop')}
+                      className="px-2 py-0.5 text-[10px] font-semibold rounded border border-[#cfc8bc] dark:border-[#333] bg-white dark:bg-[#222] text-[#0f766e] dark:text-[#34d399] hover:border-[#0f766e]"
+                    >
+                      Batch CSV
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Live Subsurface 3D, 2D Flow & Executive Closure Summary Strip */}
+            {(onOpenSubsurface3d || onOpenExecutiveClosure) && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => onOpenSubsurface3d?.('flow_2d')}
+                  className="text-left px-3 py-2.5 rounded-md border border-[#d6d0c4] dark:border-[#2a2a2a] bg-[#faf8f4] dark:bg-[#1a1a1a] hover:border-[#1d4e89] dark:hover:border-[#60a5fa] transition-colors group"
+                >
+                  <div className="flex items-center justify-between gap-2 text-[10px] font-mono uppercase tracking-wider text-[#645f57] dark:text-[#9c968d]">
+                    <span>2D Flow &amp; Mass Flux</span>
+                    <ArrowRight className="w-3 h-3 opacity-60 group-hover:translate-x-0.5 transition-transform" />
+                  </div>
+                  <div className="mt-1 flex items-baseline gap-2">
+                    <span className="font-mono text-sm font-bold text-[#18181b] dark:text-[#f3f1ec] tabular-nums">
+                      {coupledCapturePct !== null ? `${coupledCapturePct.toFixed(1)}% Cap` : '89.4% Cap'}
+                    </span>
+                    <span className="text-[10px] font-mono text-[#1d4e89] dark:text-[#93c5fd]">
+                      {coupledMassDischargeGDay !== null ? `${coupledMassDischargeGDay.toFixed(1)} g/d` : 'SAFF/SCWO'}
+                    </span>
+                  </div>
+                  <div className="text-[10px] text-[#645f57] dark:text-[#9c968d] truncate">
+                    SOR wells &amp; slurry wall · Dewatering · LandGEM
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onOpenSubsurface3d?.('block_3d')}
+                  className="text-left px-3 py-2.5 rounded-md border border-[#d6d0c4] dark:border-[#2a2a2a] bg-[#faf8f4] dark:bg-[#1a1a1a] hover:border-[#9f1d35] dark:hover:border-[#f87171] transition-colors group"
+                >
+                  <div className="flex items-center justify-between gap-2 text-[10px] font-mono uppercase tracking-wider text-[#645f57] dark:text-[#9c968d]">
+                    <span>3D Block &amp; Voronoi</span>
+                    <Layers className="w-3 h-3 text-[#9f1d35] dark:text-[#f87171]" />
+                  </div>
+                  <div className="mt-1 flex items-baseline gap-2">
+                    <span className="font-mono text-sm font-bold text-[#18181b] dark:text-[#f3f1ec]">
+                      Orbit 3D
+                    </span>
+                    <span className="text-[10px] font-mono text-[#9f1d35] dark:text-[#f87171]">
+                      A–A′ Slice
+                    </span>
+                  </div>
+                  <div className="text-[10px] text-[#645f57] dark:text-[#9c968d] truncate">
+                    USCS block cutaway · Voronoi Thiessen mass kg
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onOpenExecutiveClosure?.('liability')}
+                  className="text-left px-3 py-2.5 rounded-md border border-[#d6d0c4] dark:border-[#2a2a2a] bg-[#faf8f4] dark:bg-[#1a1a1a] hover:border-[#0f766e] dark:hover:border-[#34d399] transition-colors group"
+                >
+                  <div className="flex items-center justify-between gap-2 text-[10px] font-mono uppercase tracking-wider text-[#645f57] dark:text-[#9c968d]">
+                    <span>ASTM E2137 &amp; CPM</span>
+                    <Scale className="w-3 h-3 text-[#0f766e] dark:text-[#34d399]" />
+                  </div>
+                  <div className="mt-1 flex items-baseline gap-2">
+                    <span className="font-mono text-sm font-bold text-[#18181b] dark:text-[#f3f1ec] tabular-nums">
+                      {coupledLiabilityP80K !== null
+                        ? `${jurisdiction.currency} ${Math.round(coupledLiabilityP80K)}k P80`
+                        : 'Monte Carlo P80'}
+                    </span>
+                    <span className="text-[10px] font-mono text-[#0f766e] dark:text-[#34d399]">
+                      {coupledScheduleMo !== null ? `${coupledScheduleMo} mo` : '38 mo CPM'}
+                    </span>
+                  </div>
+                  <div className="text-[10px] text-[#645f57] dark:text-[#9c968d] truncate">
+                    ARO NPV reserve · 3-bid leveling · VISL &amp; OSHA
+                  </div>
+                </button>
+
+                <div className="px-3 py-2.5 rounded-md border border-[#d6d0c4] dark:border-[#2a2a2a] bg-[#faf8f4] dark:bg-[#1a1a1a] flex flex-col justify-between gap-1.5">
+                  <div className="flex items-center justify-between gap-2 text-[10px] font-mono uppercase tracking-wider text-[#645f57] dark:text-[#9c968d]">
+                    <span>Closure &amp; Plates</span>
+                    <ClipboardList className="w-3 h-3 text-[#1d4e89] dark:text-[#60a5fa]" />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => onOpenExecutiveClosure?.('visl')}
+                      className="px-2 py-0.5 text-[10px] font-semibold rounded border border-[#cfc8bc] dark:border-[#333] bg-white dark:bg-[#222] text-[#18181b] dark:text-[#f3f1ec] hover:border-[#b91c1c]"
+                    >
+                      VISL/OSHA
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onOpenExecutiveClosure?.('audit_tracker')}
+                      className="px-2 py-0.5 text-[10px] font-semibold rounded border border-[#cfc8bc] dark:border-[#333] bg-white dark:bg-[#222] text-[#0f766e] dark:text-[#34d399] hover:border-[#0f766e]"
+                    >
+                      Audit Log
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onOpenExecutiveClosure?.('tradeoff')}
+                      className="px-2 py-0.5 text-[10px] font-semibold rounded border border-[#cfc8bc] dark:border-[#333] bg-white dark:bg-[#222] text-[#1d4e89] dark:text-[#93c5fd] hover:border-[#1d4e89]"
+                    >
+                      Tornado
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onOpenExecutiveClosure?.('plate_composer')}
+                      className="px-2 py-0.5 text-[10px] font-semibold rounded border border-[#cfc8bc] dark:border-[#333] bg-white dark:bg-[#222] text-[#9f1d35] dark:text-[#f87171] hover:border-[#9f1d35]"
+                    >
+                      300-DPI
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
 
             {layoutConfig.hidden.length > 0 && (
               <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px]">

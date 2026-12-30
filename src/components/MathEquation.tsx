@@ -31,6 +31,13 @@ const SYMBOL_GLOSSARY: SymbolGloss[] = [
   { token: '\\mathbf{v}', symbolLatex: '\\mathbf{v}', meaning: 'Darcy seepage velocity vector along the dominant anisotropic hydraulic bearing.' },
   { token: '\\kappa', symbolLatex: '\\kappa', meaning: 'Matérn SPDE spatial correlation range parameter governing plume smoothness.' },
   { token: 'x_{b,r}', symbolLatex: 'x_{b,r}', meaning: 'Stockpile sub-lot b volume (m³) routed to reuse or disposal destination r.' },
+  { token: 'W(u)', symbolLatex: 'W(u)', meaning: 'Theis exponential-integral well function governing transient radial drawdown.' },
+  { token: 'T_n', symbolLatex: 'T_n', meaning: 'ASTM E2856 NAPL transmissivity governing hydraulic recoverability.' },
+  { token: 'k_{rn}', symbolLatex: 'k_{rn}', meaning: 'Brooks–Corey NAPL relative permeability as a function of mobile saturation.' },
+  { token: '\\mathrm{EBCT}', symbolLatex: '\\mathrm{EBCT}', meaning: 'Empty Bed Contact Time governing adsorptive GAC/IX breakthrough bed-volumes.' },
+  { token: '\\mathrm{ROI}', symbolLatex: '\\mathrm{ROI}', meaning: 'Soil vapor extraction pneumatic Radius of Influence at threshold vacuum.' },
+  { token: '\\mathrm{DAF}', symbolLatex: '\\mathrm{DAF}', meaning: 'Surface-water dilution-attenuation factor across the stream mixing zone.' },
+  { token: '\\mathrm{NPV}', symbolLatex: '\\mathrm{NPV}', meaning: 'Discounted net present value of lifecycle CapEx, OpEx, and contingency cash flows.' },
 ];
 
 /**

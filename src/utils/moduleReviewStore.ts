@@ -22,6 +22,9 @@ export interface SiteReviewRecord {
 const STORAGE_KEY = 'telluris_module_review_log_v1';
 
 export const REVIEWABLE_MODULES: { id: ActiveModuleId; label: string }[] = [
+  { id: 'remediation', label: 'Engineering Suite · Subsurface & Remediation' },
+  { id: 'geochem_gsr', label: 'Geochemistry, Plume & Sustainability' },
+  { id: 'subsurface_3d', label: 'Subsurface 3D · Flow, Geotech & Mass-Flux' },
   { id: 'econometrics', label: 'Model A · Notice Econometrics' },
   { id: 'spde', label: 'Model B · Spatial SPDE & GIS' },
   { id: 'cvar', label: 'Model C · Reuse DRO-CVaR & NPV' },

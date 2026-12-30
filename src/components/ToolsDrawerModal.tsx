@@ -14,21 +14,26 @@ import {
   Compass,
   Database,
   Download,
+  Droplets,
   Eye,
   FileCheck2,
   FileCode2,
   FileSpreadsheet,
+  Focus,
   FlaskConical,
   GitCompare,
   Globe2,
   HeartPulse,
   History,
   Keyboard,
+  Layers,
   Link2,
   Package,
   Search,
   ShieldCheck,
+  SlidersHorizontal,
   TrendingDown,
+  Upload,
   Wand2,
   X,
 } from 'lucide-react';
@@ -59,6 +64,26 @@ interface ToolsDrawerModalProps {
   isClientBriefing: boolean;
   showDiffBar: boolean;
   isSignedIn: boolean;
+  whatIfDockOpen?: boolean;
+  focusedMode?: boolean;
+  onToggleWhatIfDock?: () => void;
+  onToggleFocusedMode?: () => void;
+  onOpenRemediationDesign?: (
+    tab?: 'pt' | 'napl' | 'pfas' | 'sve' | 'vi' | 'isco' | 'aquifer' | 'cap_prb'
+  ) => void;
+  onOpenPractitionerStudio?: (tab?: 'edd' | 'lithology' | 'screening' | 'boq') => void;
+  onOpenRegulatoryQaStudio?: (tab?: 'proucl' | 'parcc' | 'waste' | 'rap') => void;
+  onOpenVisualDesk?: (tab?: 'csm' | 'portfolio' | 'chem_desk' | 'snapshots') => void;
+  onOpenGeochemGsr?: (
+    tab?: 'domenico' | 'piper' | 'ssl_daf' | 'thermal_as' | 'gsr' | 'ltmo' | 'gradient' | 'era'
+  ) => void;
+  onOpenFieldDeliverables?: (tab?: 'borehole_log' | 'hydrograph' | 'calc_brief' | 'batch_drop') => void;
+  onOpenSubsurface3d?: (
+    tab?: 'flow_2d' | 'block_3d' | 'voronoi_transect' | 'dewatering' | 'landfill_gas' | 'mass_flux_saff'
+  ) => void;
+  onOpenExecutiveClosure?: (
+    tab?: 'liability' | 'gantt' | 'visl' | 'audit_tracker' | 'tradeoff' | 'plate_composer'
+  ) => void;
   onOpenFieldRisk?: () => void;
   onOpenFieldPad?: () => void;
   onOpenPlaybooks?: () => void;
@@ -125,6 +150,18 @@ export const ToolsDrawerModal: React.FC<ToolsDrawerModalProps> = ({
   isClientBriefing,
   showDiffBar,
   isSignedIn,
+  whatIfDockOpen = false,
+  focusedMode = false,
+  onToggleWhatIfDock,
+  onToggleFocusedMode,
+  onOpenRemediationDesign,
+  onOpenPractitionerStudio,
+  onOpenRegulatoryQaStudio,
+  onOpenVisualDesk,
+  onOpenGeochemGsr,
+  onOpenFieldDeliverables,
+  onOpenSubsurface3d,
+  onOpenExecutiveClosure,
   onOpenFieldRisk,
   onOpenFieldPad,
   onOpenPlaybooks,
@@ -177,6 +214,449 @@ export const ToolsDrawerModal: React.FC<ToolsDrawerModalProps> = ({
 
   const tools = useMemo<ToolActionItem[]>(
     () => [
+      ...(onOpenSubsurface3d
+        ? [
+            {
+              id: 'subsurface-flow-2d',
+              label: '2D Finite-Difference Flow & Plume Sandbox',
+              description:
+                'Interactive MODFLOW/MT3DMS-style steady head + upwind plume capture with placeable wells & slurry wall.',
+              category: 'Analysis & Stress-Tests' as const,
+              keywords: '2d flow modflow mt3dms finite difference sandbox slurry wall capture wells',
+              badge: 'NEW',
+              icon: <Droplets className="w-4 h-4 text-[#1d4e89] dark:text-[#60a5fa]" />,
+              onTrigger: () => onOpenSubsurface3d('flow_2d'),
+            },
+            {
+              id: 'subsurface-block-3d',
+              label: 'Interactive 3D Subsurface Block & Plume Explorer',
+              description:
+                'Drag-to-orbit 3D stratigraphy, water table mesh, well screens, X/Y cutaway slices & SVG/300-DPI PNG.',
+              category: 'Analysis & Stress-Tests' as const,
+              keywords: '3d block stratigraphy plume isosurface orbit cutaway leapfrog svg png',
+              badge: 'NEW',
+              icon: <Layers className="w-4 h-4 text-[#9f1d35] dark:text-[#f87171]" />,
+              onTrigger: () => onOpenSubsurface3d('block_3d'),
+            },
+            {
+              id: 'subsurface-voronoi-transect',
+              label: 'Voronoi Thiessen Mass Map & A–A′ Transect Digitizer',
+              description:
+                'Click-to-slice well map extracting concentration profile, Thiessen mass kg & kriging LOO residuals.',
+              category: 'Analysis & Stress-Tests' as const,
+              keywords: 'voronoi thiessen mass transect profile digitizer kriging residual well map',
+              badge: 'NEW',
+              icon: <Compass className="w-4 h-4 text-[#0f766e] dark:text-[#34d399]" />,
+              onTrigger: () => onOpenSubsurface3d('voronoi_transect'),
+            },
+            {
+              id: 'subsurface-dewatering',
+              label: 'Excavation Dewatering & Geotechnical Settlement Solver',
+              description:
+                'Dupuit-Thiem inflow, wellpoints, Terzaghi 1D clay settlement, batter cut-fill haulage & BoQ push.',
+              category: 'Risk & Field Ops' as const,
+              keywords: 'dewatering dupuit thiem settlement terzaghi excavation earthworks haulage geotech',
+              badge: 'NEW',
+              icon: <Calculator className="w-4 h-4 text-[#9a7332]" />,
+              onTrigger: () => onOpenSubsurface3d('dewatering'),
+            },
+            {
+              id: 'subsurface-landgem-ssd',
+              label: 'Landfill Gas (LandGEM), Barometric Pumping & SSD Suite',
+              description:
+                '40-yr LandGEM methane curve, barometric LEL trigger & sub-slab depressurization blower sizing.',
+              category: 'Risk & Field Ops' as const,
+              keywords: 'landfill gas landgem methane lel barometric sub-slab depressurization ssd blower',
+              badge: 'NEW',
+              icon: <Activity className="w-4 h-4 text-[#b91c1c] dark:text-[#f87171]" />,
+              onTrigger: () => onOpenSubsurface3d('landfill_gas'),
+            },
+            {
+              id: 'subsurface-mass-flux-saff',
+              label: 'Transect Mass Flux & PFAS SAFF / SCWO Destruction',
+              description:
+                'High-res transect mass discharge (g/d), 80/20 high-K flux share, multi-stage SAFF & SCWO caustic balance.',
+              category: 'Analysis & Stress-Tests' as const,
+              keywords: 'mass flux transect discharge pfas saff foam fractionation scwo destruction',
+              badge: 'NEW',
+              icon: <FlaskConical className="w-4 h-4 text-[#0f766e] dark:text-[#34d399]" />,
+              onTrigger: () => onOpenSubsurface3d('mass_flux_saff'),
+            },
+          ]
+        : []),
+      ...(onOpenExecutiveClosure
+        ? [
+            {
+              id: 'exec-liability-e2137',
+              label: 'ASTM E2137 Monte Carlo Environmental Liability Reserve',
+              description:
+                '2,000-iteration P10/P50/P80/P90 cost-to-closure, ARO NPV discounting & ASC 410-30 adequacy ledger.',
+              category: 'Governance & Exports' as const,
+              keywords: 'astm e2137 liability reserve monte carlo p80 aro npv asc 410 closure cost',
+              badge: 'NEW',
+              icon: <TrendingDown className="w-4 h-4 text-[#0f766e] dark:text-[#34d399]" />,
+              onTrigger: () => onOpenExecutiveClosure('liability'),
+            },
+            {
+              id: 'exec-gantt-bids',
+              label: 'Remediation Critical Path Gantt & 3-Bid Leveling',
+              description:
+                'Phased CPM schedule with permit-delay stress carrying cost & 3-contractor exclusion-plugged bid leveling.',
+              category: 'Governance & Exports' as const,
+              keywords: 'gantt critical path cpm schedule permit delay contractor bid leveling tender',
+              badge: 'NEW',
+              icon: <Clock className="w-4 h-4 text-[#1d4e89] dark:text-[#60a5fa]" />,
+              onTrigger: () => onOpenExecutiveClosure('gantt'),
+            },
+            {
+              id: 'exec-visl-osha',
+              label: 'US EPA VISL Vapor Screening & OSHA Trench Safety',
+              description:
+                'Indoor air, sub-slab & GW VISL screening table plus trench worker PEL/STEL/LEL & PPE blower sizing.',
+              category: 'Risk & Field Ops' as const,
+              keywords: 'visl epa vapor intrusion screening osha trench worker pel stel ppe blower',
+              badge: 'NEW',
+              icon: <ShieldCheck className="w-4 h-4 text-[#b91c1c] dark:text-[#f87171]" />,
+              onTrigger: () => onOpenExecutiveClosure('visl'),
+            },
+            {
+              id: 'exec-audit-tracker',
+              label: 'Agency Comment-Response & Closure Audit Matrix',
+              description:
+                'Editable regulator comment log, technical response drafting, closure readiness % & CSV export.',
+              category: 'Governance & Exports' as const,
+              keywords: 'agency comment response auditor tracker closure matrix statutory compliance csv',
+              badge: 'NEW',
+              icon: <CheckSquare className="w-4 h-4 text-[#0f766e] dark:text-[#34d399]" />,
+              onTrigger: () => onOpenExecutiveClosure('audit_tracker'),
+            },
+            {
+              id: 'exec-tradeoff-tornado',
+              label: 'Multi-Remedy Radar Trade-Off & NPV Tornado Studio',
+              description:
+                '5-remedy spider radar across Cost, Speed, Carbon, Eco & Audit plus ±25% sensitivity tornado chart.',
+              category: 'Analysis & Stress-Tests' as const,
+              keywords: 'radar spider remedy trade off tornado sensitivity npv mcda',
+              badge: 'NEW',
+              icon: <GitCompare className="w-4 h-4 text-[#6b21a8] dark:text-[#c084fc]" />,
+              onTrigger: () => onOpenExecutiveClosure('tradeoff'),
+            },
+            {
+              id: 'exec-plate-composer',
+              label: 'Multi-Panel 300-DPI Publication Figure Composer',
+              description:
+                'Compose 1×2 or 2×2 journal plates with panel labels (a)–(d), scale bar, north arrow & SVG/300-DPI PNG.',
+              category: 'Governance & Exports' as const,
+              keywords: 'publication figure composer plate 300 dpi png svg journal multi panel',
+              badge: 'NEW',
+              icon: <Download className="w-4 h-4 text-[#9f1d35] dark:text-[#f87171]" />,
+              onTrigger: () => onOpenExecutiveClosure('plate_composer'),
+            },
+          ]
+        : []),
+      ...(onOpenRemediationDesign
+        ? [
+            {
+              id: 'remediation-design',
+              label: 'Subsurface & Remediation Suite (P&T, NAPL, PFAS, SVE, VI, ISCO)',
+              description:
+                '8 deterministic solvers: P&T capture, NAPL, PFAS train, SVE ROI, Vapor Intrusion (J&E), ISCO/ISCR, Aquifer K/T/S & Cap/PRB.',
+              category: 'Risk & Field Ops' as const,
+              keywords:
+                'pump treat capture theis lnapl dnapl pfas gac sve vapor intrusion johnson ettinger isco iscr persulfate aquifer slug cooper jacob cap prb',
+              badge: '8 SOLVERS',
+              icon: <Droplets className="w-4 h-4 text-[#b91c1c] dark:text-[#f87171]" />,
+              onTrigger: () => onOpenRemediationDesign('pt'),
+            },
+            {
+              id: 'vapor-intrusion-je',
+              label: 'Vapor Intrusion (Johnson–Ettinger) & SSD Designer',
+              description:
+                'Multi-layer vadose diffusion, crack advection, US EPA VISL cancer/HQ & Sub-Slab Depressurization sizing.',
+              category: 'Risk & Field Ops' as const,
+              keywords: 'vapor intrusion johnson ettinger visl ssd sub slab depressurization indoor air henry',
+              badge: 'NEW',
+              icon: <FlaskConical className="w-4 h-4 text-[#9f1d35]" />,
+              onTrigger: () => onOpenRemediationDesign('vi'),
+            },
+            {
+              id: 'aquifer-test-kts',
+              label: 'Aquifer Slug & Pumping Test (K / T / S) Analyzer',
+              description:
+                'Fit Cooper–Jacob pumping drawdown or Bouwer–Rice slug recovery curves & push solved K/T live to P&T.',
+              category: 'Analysis & Stress-Tests' as const,
+              keywords: 'aquifer test slug pumping cooper jacob bouwer rice hydraulic conductivity transmissivity storativity',
+              badge: 'NEW',
+              icon: <Activity className="w-4 h-4 text-[#1d4e89]" />,
+              onTrigger: () => onOpenRemediationDesign('aquifer'),
+            },
+          ]
+        : []),
+      ...(onOpenGeochemGsr
+        ? [
+            {
+              id: 'geochem-domenico',
+              label: 'Domenico 3D Plume & Chlorinated Decay Chain Solver',
+              description:
+                '2D horizontal plume contours & sequential PCE → TCE → cis-DCE → Vinyl Chloride Bateman decay.',
+              category: 'Analysis & Stress-Tests' as const,
+              keywords: 'domenico 3d plume transport chlorinated decay pce tce dce vc bateman dispersion',
+              badge: 'NEW',
+              icon: <Activity className="w-4 h-4 text-[#1d4e89]" />,
+              onTrigger: () => onOpenGeochemGsr('domenico'),
+            },
+            {
+              id: 'geochem-piper',
+              label: 'Piper Trilinear, Stiff Polygons & Redox Facies Lab',
+              description:
+                'Major ion charge-balance error (CBE%), Piper & Stiff diagrams, LSI scaling & TEAP redox zones.',
+              category: 'Analysis & Stress-Tests' as const,
+              keywords: 'piper trilinear stiff polygon redox cbe charge balance lsi hydrochemistry facies',
+              icon: <FlaskConical className="w-4 h-4 text-[#0f766e]" />,
+              onTrigger: () => onOpenGeochemGsr('piper'),
+            },
+            {
+              id: 'geochem-ssl-thermal',
+              label: 'EPA SSL Soil-to-GW Leaching & Thermal / Air Sparging Designer',
+              description:
+                '3-phase partitioning SSL & Summers DAF plus ERH/TCH boiling energy balance & air sparging ROI.',
+              category: 'Risk & Field Ops' as const,
+              keywords: 'ssl soil screening level daf leaching thermal erh tch air sparging biosparging',
+              icon: <Droplets className="w-4 h-4 text-[#9f1d35]" />,
+              onTrigger: () => onOpenGeochemGsr('ssl_daf'),
+            },
+            {
+              id: 'gsr-ltmo-gradient',
+              label: 'GSR Carbon Footprint, LTMO Network & Potentiometric Gradient',
+              description:
+                'ASTM E2893 Scope 1-2-3 carbon, MAROS well redundancy/frequency & multi-well OLS gradient contours.',
+              category: 'Governance & Exports' as const,
+              keywords: 'gsr green sustainable carbon footprint co2 ltmo monitoring optimization potentiometric gradient contour era ssd hc5',
+              badge: '4 TOOLS',
+              icon: <Compass className="w-4 h-4 text-[#0f766e]" />,
+              onTrigger: () => onOpenGeochemGsr('gsr'),
+            },
+          ]
+        : []),
+      ...(onOpenFieldDeliverables
+        ? [
+            {
+              id: 'deliverables-well-log',
+              label: 'USCS Borehole & Monitoring Well Construction Log Generator',
+              description:
+                'Graphic USCS lithology, PID curve, SPT blow counts & annular completion SVG/PNG/PDF export.',
+              category: 'Risk & Field Ops' as const,
+              keywords: 'borehole log monitoring well construction uscs lithology pid spt screen bentonite pdf',
+              badge: 'PDF/SVG',
+              icon: <Layers className="w-4 h-4 text-[#8a5a00]" />,
+              onTrigger: () => onOpenFieldDeliverables('borehole_log'),
+            },
+            {
+              id: 'deliverables-hydrograph',
+              label: 'Multi-Well Hydrograph & Plume Trend Overlay Studio',
+              description:
+                'Overlay up to 6 wells concentration, GW elevation & rainfall with Sen slope & half-life table.',
+              category: 'Analysis & Stress-Tests' as const,
+              keywords: 'hydrograph time series multi well overlay sen slope half life rainfall trend',
+              icon: <TrendingDown className="w-4 h-4 text-[#1d4e89]" />,
+              onTrigger: () => onOpenFieldDeliverables('hydrograph'),
+            },
+            {
+              id: 'deliverables-calc-brief',
+              label: 'Formal PE/CPSS Engineering Calculation Package PDF Builder',
+              description:
+                'Compile governing equations, live coupled parameters, assumptions & reviewer sign-off PDF.',
+              category: 'Governance & Exports' as const,
+              keywords: 'engineering calculation package brief pdf pe cpss sign off equations audit',
+              icon: <FileCheck2 className="w-4 h-4 text-[#9f1d35]" />,
+              onTrigger: () => onOpenFieldDeliverables('calc_brief'),
+            },
+            {
+              id: 'deliverables-batch-csv',
+              label: 'Batch Drag-and-Drop Multi-File CSV Auto-Router',
+              description:
+                'Drop multiple gauging, ion & monitoring CSVs simultaneously to auto-route with KPI diffing.',
+              category: 'Intake & QA/QC' as const,
+              keywords: 'batch drag drop csv auto router import well gauging ions hydrograph',
+              icon: <Upload className="w-4 h-4 text-[#0f766e]" />,
+              onTrigger: () => onOpenFieldDeliverables('batch_drop'),
+            },
+          ]
+        : []),
+      ...(onOpenRegulatoryQaStudio
+        ? [
+            {
+              id: 'proucl-ucl-utl',
+              label: 'EPA ProUCL Censored 95% UCL & Background UTL Studio',
+              description:
+                'Kaplan–Meier, Log-Normal ROS, Gamma/Chebyshev 95% UCLs, 95/95 UTL & Mann–Whitney background test.',
+              category: 'Intake & QA/QC' as const,
+              keywords: 'proucl ucl 95 utl background kaplan meier ros gamma chebyshev censored mann whitney',
+              badge: 'NEW',
+              icon: <Calculator className="w-4 h-4 text-[#0f766e]" />,
+              onTrigger: () => onOpenRegulatoryQaStudio('proucl'),
+            },
+            {
+              id: 'parcc-qa-validator',
+              label: 'Lab QA/QC PARCC Validator (Duplicates, Spikes & Blanks)',
+              description:
+                'Field duplicate RPD, MS/MSD recovery, 5× blank rule & holding-time checks with automated EPA qualifiers.',
+              category: 'Intake & QA/QC' as const,
+              keywords: 'parcc qaqc duplicate rpd matrix spike msd trip blank holding time qualifier epa',
+              badge: 'NEW',
+              icon: <CheckSquare className="w-4 h-4 text-[#1d4e89]" />,
+              onTrigger: () => onOpenRegulatoryQaStudio('parcc'),
+            },
+            {
+              id: 'waste-tclp-classifier',
+              label: 'TCLP / ASLP Waste Classification & Disposal Coster',
+              description:
+                'Classify General, Restricted & Hazardous/Immobilized waste across SCC total and TCLP leachate limits.',
+              category: 'Governance & Exports' as const,
+              keywords: 'waste classification tclp aslp scc hazardous restricted solid rcra disposal',
+              badge: 'NEW',
+              icon: <ShieldCheck className="w-4 h-4 text-[#9f1d35]" />,
+              onTrigger: () => onOpenRegulatoryQaStudio('waste'),
+            },
+            {
+              id: 'rap-pdf-builder',
+              label: 'Phase II ESA & Remediation Action Plan (RAP) PDF Builder',
+              description:
+                'Assemble multi-page statutory Phase II ESA & RAP report with live ProUCL, PARCC & waste KPIs.',
+              category: 'Governance & Exports' as const,
+              keywords: 'phase ii esa rap remediation action plan pdf report statutory deliverable',
+              badge: 'NEW',
+              icon: <FileCheck2 className="w-4 h-4 text-[#b91c1c]" />,
+              onTrigger: () => onOpenRegulatoryQaStudio('rap'),
+            },
+          ]
+        : []),
+      ...(onOpenVisualDesk
+        ? [
+            {
+              id: 'csm-2d-builder',
+              label: 'Editable 2D Conceptual Site Model (CSM) Diagram Builder',
+              description:
+                'Interactive hydrostratigraphic cross-section canvas with draggable sources, buildings, wells & SVG/PNG export.',
+              category: 'Risk & Field Ops' as const,
+              keywords: 'csm conceptual site model 2d diagram cross section plume source receptor svg png',
+              badge: 'NEW',
+              icon: <Layers className="w-4 h-4 text-[#1d4e89]" />,
+              onTrigger: () => onOpenVisualDesk('csm'),
+            },
+            {
+              id: 'portfolio-capital-matrix',
+              label: 'Multi-Site Portfolio Risk Matrix & Capital Allocator',
+              description:
+                'Rank all sites by risk reduction per 100k under a capital cap with multi-site Board Pack PDF export.',
+              category: 'Analysis & Stress-Tests' as const,
+              keywords: 'portfolio risk matrix capital allocator budget multi site board pack pdf',
+              badge: 'NEW',
+              icon: <Globe2 className="w-4 h-4 text-[#0f766e]" />,
+              onTrigger: () => onOpenVisualDesk('portfolio'),
+            },
+            {
+              id: 'chem-unit-desk',
+              label: 'Chemical Properties & Hydrogeologic Unit Converter Desk',
+              description:
+                '14-analyte Koc/Henry/solubility database, live Retardation R solver & bidirectional K/conc/flow converters.',
+              category: 'Workspace & Tours' as const,
+              keywords: 'chemical properties koc henry retardation unit converter m/d cm/s ug/l ng/l gpm',
+              badge: 'NEW',
+              icon: <FlaskConical className="w-4 h-4 text-[#8a5a00]" />,
+              onTrigger: () => onOpenVisualDesk('chem_desk'),
+            },
+            {
+              id: 'offline-snapshots-diff',
+              label: 'Offline Versioned Project Snapshots & Diff Archive (.zip)',
+              description:
+                'Save immutable offline workspace versions, inspect side-by-side numeric diffs & download .zip archives.',
+              category: 'Workspace & Tours' as const,
+              keywords: 'snapshots offline version diff archive zip backup history restore',
+              badge: 'NEW',
+              icon: <Archive className="w-4 h-4 text-[#1d4e89]" />,
+              onTrigger: () => onOpenVisualDesk('snapshots'),
+            },
+          ]
+        : []),
+      ...(onOpenPractitionerStudio
+        ? [
+            {
+              id: 'universal-edd',
+              label: 'Universal Lab EDD Importer (AGS / ESdat / EQuIS)',
+              description:
+                'Auto-map lab CSV columns, parse </U/J flags, normalize ng/L–mg/L units, compute 95% UCL & push to wells.',
+              category: 'Intake & QA/QC' as const,
+              keywords: 'edd ags esdat equis csv import lab unit normalize ucl95 qualifier',
+              badge: 'NEW',
+              icon: <Upload className="w-4 h-4 text-[#1d4e89] dark:text-[#60a5fa]" />,
+              onTrigger: () => onOpenPractitionerStudio('edd'),
+            },
+            {
+              id: 'lithology-fence',
+              label: 'Lithology Log & Stratigraphic Fence Builder',
+              description:
+                'Edit USCS soil/rock boring horizons, water table & well screens with exportable SVG/PNG fence diagram.',
+              category: 'Risk & Field Ops' as const,
+              keywords: 'lithology borehole log uscs fence diagram stratigraphy cross section screen pid',
+              badge: 'NEW',
+              icon: <Layers className="w-4 h-4 text-[#9a7332]" />,
+              onTrigger: () => onOpenPractitionerStudio('lithology'),
+            },
+            {
+              id: 'screening-matrix',
+              label: 'Multi-Pathway Regulatory Screening Matrix',
+              description:
+                'Compare mean, 95% UCL & max against potable, eco, recreational, soil & vapor limits with CSV export.',
+              category: 'Governance & Exports' as const,
+              keywords: 'screening matrix compliance limit ucl95 exceedance potable ecological soil vapor',
+              badge: 'NEW',
+              icon: <ShieldCheck className="w-4 h-4 text-[#0f766e] dark:text-[#34d399]" />,
+              onTrigger: () => onOpenPractitionerStudio('screening'),
+            },
+            {
+              id: 'boq-estimator',
+              label: 'Remediation Bill of Quantities (BoQ) Estimator',
+              description:
+                'Itemized drilling, lab, earthworks, treatment & audit schedule with contingency & direct PDF/CSV export.',
+              category: 'Governance & Exports' as const,
+              keywords: 'boq bill of quantities cost estimate drilling earthworks tender schedule pdf csv',
+              badge: 'NEW',
+              icon: <FileSpreadsheet className="w-4 h-4 text-[#b91c1c] dark:text-[#f87171]" />,
+              onTrigger: () => onOpenPractitionerStudio('boq'),
+            },
+          ]
+        : []),
+      ...(onToggleWhatIfDock
+        ? [
+            {
+              id: 'live-what-if-dock',
+              label: 'Live Global What-If Sensitivity Dock',
+              description:
+                'Drag 4 master levers (LOR, γ, rainfall, cutoff) from any module with real-time Cost, CVaR & Arrival deltas.',
+              category: 'Workspace & Tours' as const,
+              keywords: 'what if sensitivity dock live sliders lever cost cvar arrival delta',
+              statusTag: whatIfDockOpen ? 'ON' : 'OFF',
+              icon: <SlidersHorizontal className="w-4 h-4 text-[#b91c1c] dark:text-[#f87171]" />,
+              onTrigger: onToggleWhatIfDock,
+            },
+          ]
+        : []),
+      ...(onToggleFocusedMode
+        ? [
+            {
+              id: 'focused-consulting-mode',
+              label: 'Focused Consulting Mode',
+              description:
+                'Hide dense academic research chrome for calm day-to-day consulting workflows with 1-click full restore.',
+              category: 'Workspace & Tours' as const,
+              keywords: 'focused calm consulting mode simplify hide academic chrome executive',
+              statusTag: focusedMode ? 'ON' : 'OFF',
+              icon: <Focus className="w-4 h-4 text-[#0f766e] dark:text-[#34d399]" />,
+              onTrigger: onToggleFocusedMode,
+            },
+          ]
+        : []),
       ...(onOpenFieldRisk
         ? [
             {
@@ -187,7 +667,6 @@ export const ToolsDrawerModal: React.FC<ToolsDrawerModalProps> = ({
               category: 'Risk & Field Ops' as const,
               keywords:
                 'mna mann kendall theil sen redox stiff geochemistry era ecological mixing zone gantt schedule npv',
-              badge: 'NEW',
               icon: <TrendingDown className="w-4 h-4 text-[#0f766e] dark:text-[#34d399]" />,
               onTrigger: onOpenFieldRisk,
             },
@@ -480,6 +959,12 @@ export const ToolsDrawerModal: React.FC<ToolsDrawerModalProps> = ({
       isClientBriefing,
       showDiffBar,
       isSignedIn,
+      whatIfDockOpen,
+      focusedMode,
+      onToggleWhatIfDock,
+      onToggleFocusedMode,
+      onOpenRemediationDesign,
+      onOpenPractitionerStudio,
       onOpenFieldRisk,
       onOpenFieldPad,
       onOpenPlaybooks,

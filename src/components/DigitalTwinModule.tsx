@@ -28,6 +28,7 @@ interface DigitalTwinModuleProps {
   personaMode?: 'research' | 'executive';
   cascadeLinks?: string[];
   onOpenFieldRisk?: (tab: 'mna' | 'redox' | 'era' | 'gantt') => void;
+  onOpenRemediationDesign?: (tab?: 'pt' | 'napl' | 'pfas' | 'sve') => void;
 }
 
 const DEFAULT_PARAMS: DigitalTwinParams = {
@@ -47,6 +48,7 @@ export const DigitalTwinModule: React.FC<DigitalTwinModuleProps> = React.memo(({
   personaMode = 'research',
   cascadeLinks = [],
   onOpenFieldRisk,
+  onOpenRemediationDesign,
 }) => {
   const [params, setParams] = useState<DigitalTwinParams>(DEFAULT_PARAMS);
   const [hoveredYear, setHoveredYear] = useState<number | null>(null);
@@ -422,10 +424,11 @@ export const DigitalTwinModule: React.FC<DigitalTwinModuleProps> = React.memo(({
               label="Median First-Passage"
               value={result.medianArrivalYr !== null ? `Yr ${result.medianArrivalYr}` : '> 50 yr'}
               sublabel={`Baseline: Yr ${result.baselineMedianArrivalYr.toFixed(1)}`}
-              formulaExpr="T_arrive = inf { t >= 0 : u_P50(s_rec, t) >= C_crit(t) }"
+              formulaExpr="T_{\mathrm{arrive}} = \inf\!\left\{\, t \ge 0 : u_{P50}(\mathbf{s}_{\mathrm{rec}}, t) \ge C_{\mathrm{crit}}(t) \,\right\}"
+              equationNumber="(E.1)"
               inputs={[
-                { symbol: 'ΔRain', label: 'Recharge Shift', value: `${params.rainfallDeltaPct >= 0 ? '+' : ''}${(params.rainfallDeltaPct * 100).toFixed(0)}%` },
-                { symbol: 'Q_pump', label: 'Extraction', value: `${params.pumpingRateM3Day} m³/d` },
+                { symbol: '\\Delta P', label: 'Recharge Shift', value: `${params.rainfallDeltaPct >= 0 ? '+' : ''}${(params.rainfallDeltaPct * 100).toFixed(0)}%` },
+                { symbol: 'Q_{\\mathrm{pump}}', label: 'Extraction', value: `${params.pumpingRateM3Day} m³/d` },
               ]}
               sensitivityDriver="Climate recharge delta & pump cutoff year"
               sourceModel="Model E · POD Surrogate"
@@ -435,10 +438,11 @@ export const DigitalTwinModule: React.FC<DigitalTwinModuleProps> = React.memo(({
               value={result.p05EarlyArrivalYr !== null ? `Yr ${result.p05EarlyArrivalYr}` : '> 50 yr'}
               sublabel="Tail worst-case breakthrough"
               valueClassName="text-[#b07d2b] dark:text-[#fbbf24]"
-              formulaExpr="T_05 = inf { t >= 0 : u_P90(s_rec, t) >= C_crit(t) }"
+              formulaExpr="T_{05} = \inf\!\left\{\, t \ge 0 : u_{P90}(\mathbf{s}_{\mathrm{rec}}, t) \ge C_{\mathrm{crit}}(t) \,\right\}"
+              equationNumber="(E.2)"
               inputs={[
-                { symbol: 't_cut', label: 'Remedy Cutoff', value: `Yr ${params.remediationCutoffYr}` },
-                { symbol: 'L²_err', label: 'Surrogate Fit', value: `${result.surrogateL2ErrorPct.toFixed(1)}%` },
+                { symbol: 't_{\\mathrm{cut}}', label: 'Remedy Cutoff', value: `Yr ${params.remediationCutoffYr}` },
+                { symbol: 'L^2_{\\mathrm{err}}', label: 'Surrogate Fit', value: `${result.surrogateL2ErrorPct.toFixed(1)}%` },
               ]}
               sensitivityDriver="Preferential high-K velocity tail"
               sourceModel="Uncertainty Envelope"
@@ -454,10 +458,11 @@ export const DigitalTwinModule: React.FC<DigitalTwinModuleProps> = React.memo(({
                   ? 'text-[#b07d2b] dark:text-[#fbbf24]'
                   : 'text-[#0f766e] dark:text-[#34d399]'
               }
-              formulaExpr="P_50 = Φ((ln u_peak − ln C_crit) / σ_log)"
+              formulaExpr="P_{50} = \Phi\!\left(\frac{\ln u_{\mathrm{peak}} - \ln C_{\mathrm{crit}}}{\sigma_{\ln}}\right)"
+              equationNumber="(E.3)"
               inputs={[
-                { symbol: 'C_crit', label: 'GW Trigger', value: `${result.criterion.toFixed(3)} ${site.gwUnit}` },
-                { symbol: 'Ratchet', label: 'MCL Ratchet', value: `${(params.mclRatchetRatePctYr ?? 0).toFixed(1)}%/yr` },
+                { symbol: 'C_{\\mathrm{crit}}', label: 'GW Trigger', value: `${result.criterion.toFixed(3)} ${site.gwUnit}` },
+                { symbol: 'r_{\\mathrm{MCL}}', label: 'MCL Ratchet', value: `${(params.mclRatchetRatePctYr ?? 0).toFixed(1)}%/yr` },
               ]}
               sensitivityDriver="Regulatory criterion & plume rebound"
               sourceModel="First-Passage Prob"
@@ -466,10 +471,11 @@ export const DigitalTwinModule: React.FC<DigitalTwinModuleProps> = React.memo(({
               label="Control Survival at Yr 30"
               value={`${(result.series[30].controlSurvival * 100).toFixed(0)}%`}
               sublabel={`h_I = ${(params.controlDecayHazard * 100).toFixed(1)}%/yr`}
-              formulaExpr="S_I(30) = exp(−30 · h_I)"
+              formulaExpr="S_I(30) = \exp\!\left(-30 \, h_I\right)"
+              equationNumber="(E.4)"
               inputs={[
                 { symbol: 'h_I', label: 'Decay Hazard', value: `${(params.controlDecayHazard * 100).toFixed(2)}%/yr` },
-                { symbol: 'Review', label: 'Audit Cycle', value: `${jurisdiction.reviewHorizonYears} yr` },
+                { symbol: 'T_{\\mathrm{rev}}', label: 'Audit Cycle', value: `${jurisdiction.reviewHorizonYears} yr` },
               ]}
               sensitivityDriver="Institutional cap & covenant maintenance"
               sourceModel="Stewardship Hazard"
@@ -1508,15 +1514,26 @@ export const DigitalTwinModule: React.FC<DigitalTwinModuleProps> = React.memo(({
                   · Verdict: <strong>{eraSnap.complianceStatus}</strong>
                 </div>
               </div>
-              {onOpenFieldRisk && (
-                <button
-                  type="button"
-                  onClick={() => onOpenFieldRisk('era')}
-                  className="px-3 py-1.5 rounded text-xs font-semibold bg-[#0f766e] hover:bg-[#115e59] text-white transition-colors whitespace-nowrap shrink-0"
-                >
-                  Open Surface-Water ERA →
-                </button>
-              )}
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {onOpenRemediationDesign && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenRemediationDesign('napl')}
+                    className="px-3 py-1.5 rounded text-xs font-semibold border border-[#1d4e89] text-[#1d4e89] dark:text-[#93c5fd] hover:bg-[#1d4e89]/10 transition-colors whitespace-nowrap"
+                  >
+                    LNAPL / SVE Design
+                  </button>
+                )}
+                {onOpenFieldRisk && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenFieldRisk('era')}
+                    className="px-3 py-1.5 rounded text-xs font-semibold bg-[#0f766e] hover:bg-[#115e59] text-white transition-colors whitespace-nowrap"
+                  >
+                    Open Surface-Water ERA →
+                  </button>
+                )}
+              </div>
             </section>
           );
         })()}

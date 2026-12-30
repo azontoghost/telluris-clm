@@ -328,10 +328,11 @@ export const EconometricsModule: React.FC<EconometricsModuleProps> = React.memo(
               value={`${tobitSummary.postAtt.toFixed(3)} log`}
               sublabel={`True: ${tobitSummary.trueAtt.toFixed(3)} (${tobitSummary.biasPct >= 0 ? '+' : ''}${tobitSummary.biasPct.toFixed(1)}% err)`}
               valueClassName="text-[#0f766e] dark:text-[#34d399]"
-              formulaExpr="ATT = (1/|K+|) Σ_{k≥0} τ̂_k^{Tobit-CF},  Y* = α_i + λ_t + Σ τ_k + ρ ν̂_it"
+              formulaExpr="\widehat{\mathrm{ATT}} = \frac{1}{|K_+|}\sum_{k \ge 0}\hat{\tau}_k^{\mathrm{CF}}, \quad Y_{it}^* = \alpha_i + \lambda_t + \sum_k \tau_k + \rho\hat{\nu}_{it}"
+              equationNumber="(A.1)"
               inputs={[
-                { symbol: 'ρ', label: 'Selection Bias', value: params.selectionBiasRho.toFixed(2) },
-                { symbol: 'c_LOR', label: 'Censoring Rate', value: `${(params.censoringFraction * 100).toFixed(0)}%` },
+                { symbol: '\\rho', label: 'Selection Bias', value: params.selectionBiasRho.toFixed(2) },
+                { symbol: 'c_{\\mathrm{LOR}}', label: 'Censoring Rate', value: `${(params.censoringFraction * 100).toFixed(0)}%` },
                 { symbol: 'F', label: 'First-Stage F', value: `${params.instrumentStrengthF.toFixed(0)}` },
               ]}
               sensitivityDriver="First-stage instrument strength & censoring rate"
@@ -342,10 +343,11 @@ export const EconometricsModule: React.FC<EconometricsModuleProps> = React.memo(
               value={`${Math.abs(naiveSummary.biasPct).toFixed(1)}%`}
               sublabel={`Est ATT: ${naiveSummary.postAtt.toFixed(3)} log pts attenuated`}
               valueClassName="text-[#9f1d35] dark:text-[#f87171]"
-              formulaExpr="Bias_% = 100 · (τ̂^{½-LOR} − τ_true) / |τ_true|"
+              formulaExpr="\mathrm{Bias}_{\%} = 100 \cdot \frac{\hat{\tau}^{\frac{1}{2}\text{-}\mathrm{LOR}} - \tau_{\mathrm{true}}}{|\tau_{\mathrm{true}}|}"
+              equationNumber="(A.2)"
               inputs={[
-                { symbol: 'τ̂_naive', label: '½-LOR ATT', value: `${naiveSummary.postAtt.toFixed(3)}` },
-                { symbol: 'τ_true', label: 'Ground Truth', value: `${tobitSummary.trueAtt.toFixed(3)}` },
+                { symbol: '\\hat{\\tau}_{\\mathrm{naive}}', label: '½-LOR ATT', value: `${naiveSummary.postAtt.toFixed(3)}` },
+                { symbol: '\\tau_{\\mathrm{true}}', label: 'Ground Truth', value: `${tobitSummary.trueAtt.toFixed(3)}` },
               ]}
               sensitivityDriver="Left-censoring fraction below lab LOR"
               sourceModel="Model A · Attenuation Audit"
@@ -354,10 +356,11 @@ export const EconometricsModule: React.FC<EconometricsModuleProps> = React.memo(
               label="CF-DiD 95% CI Coverage"
               value={`${(tobitSummary.ci95Coverage * 100).toFixed(0)}%`}
               sublabel={`Nominal 95% · Pre-trend p = ${tobitSummary.preTrendPVal.toFixed(2)}`}
-              formulaExpr="Cov_95 = P(τ_true ∈ [τ̂ − 1.96·SE_boot, τ̂ + 1.96·SE_boot])"
+              formulaExpr="\mathrm{Cov}_{95} = \mathbb{P}\!\left(\tau_{\mathrm{true}} \in \left[\hat{\tau} - 1.96\,\mathrm{SE}_{\mathrm{boot}},\, \hat{\tau} + 1.96\,\mathrm{SE}_{\mathrm{boot}}\right]\right)"
+              equationNumber="(A.3)"
               inputs={[
-                { symbol: 'p_pre', label: 'Pre-Trend p-val', value: tobitSummary.preTrendPVal.toFixed(2) },
-                { symbol: 'N_eff', label: 'Effective Wells', value: `${result.effectiveWells}` },
+                { symbol: 'p_{\\mathrm{pre}}', label: 'Pre-Trend p-val', value: tobitSummary.preTrendPVal.toFixed(2) },
+                { symbol: 'N_{\\mathrm{eff}}', label: 'Effective Wells', value: `${result.effectiveWells}` },
               ]}
               sensitivityDriver="Cluster-bootstrap variance under censoring"
               sourceModel="Model A · Inference"
@@ -367,10 +370,11 @@ export const EconometricsModule: React.FC<EconometricsModuleProps> = React.memo(
               value={`${(site.baseGwCriterion * jurisdiction.gwThresholdMultiplier).toFixed(3)} ${site.gwUnit}`}
               sublabel={jurisdiction.noticeInstrument}
               valueClassName="text-[#1d4e89] dark:text-[#93c5fd] text-base"
-              formulaExpr="C_trigger = C_base · m_jurisdiction"
+              formulaExpr="C_{\mathrm{trigger}} = C_{\mathrm{base}} \cdot m_{\mathrm{jur}}"
+              equationNumber="(A.4)"
               inputs={[
-                { symbol: 'C_base', label: 'Site Base Crit', value: `${site.baseGwCriterion} ${site.gwUnit}` },
-                { symbol: 'm_jur', label: jurisdiction.frameworkCode, value: `${jurisdiction.gwThresholdMultiplier.toFixed(2)}×` },
+                { symbol: 'C_{\\mathrm{base}}', label: 'Site Base Crit', value: `${site.baseGwCriterion} ${site.gwUnit}` },
+                { symbol: 'm_{\\mathrm{jur}}', label: jurisdiction.frameworkCode, value: `${jurisdiction.gwThresholdMultiplier.toFixed(2)}×` },
               ]}
               sensitivityDriver="Statutory jurisdiction rule graph"
               sourceModel={jurisdiction.shortName}

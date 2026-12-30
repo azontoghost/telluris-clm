@@ -1,6 +1,6 @@
 import { BenchmarkSite, BenchmarkSiteId, JurisdictionId, RegulatoryRuleGraph } from '../data/benchmarks';
 
-export type ActiveModuleId = 'home' | 'field_risk' | 'econometrics' | 'spde' | 'cvar' | 'csm' | 'twin' | 'portfolio' | 'frontier' | 'nexus';
+export type ActiveModuleId = 'home' | 'field_risk' | 'remediation' | 'geochem_gsr' | 'subsurface_3d' | 'econometrics' | 'spde' | 'cvar' | 'csm' | 'twin' | 'portfolio' | 'frontier' | 'nexus';
 
 export type NarrativePresetId =
   | 'baseline'

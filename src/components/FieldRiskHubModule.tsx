@@ -20,7 +20,9 @@ import {
   type RemediationGanttParams,
   type SurfaceWaterEraParams,
 } from '../models/mnaRedoxEraGantt';
+import { EditorialFigure } from './EditorialFigure';
 import { FormulaInspectorCard } from './FormulaInspectorCard';
+import { MathEquation } from './MathEquation';
 import { getLatestFieldConcOverrides, loadFieldBoreLogs } from '../utils/workspaceWorkflowStore';
 
 export type FieldRiskTab = 'mna' | 'redox' | 'era' | 'gantt';
@@ -33,6 +35,8 @@ interface FieldRiskHubModuleProps {
   fieldLogVersion: number;
   onOpenFieldPad: () => void;
   onOpenFieldOps: () => void;
+  onOpenRemediationDesign?: (tab?: 'pt' | 'napl' | 'pfas' | 'sve') => void;
+  onOpenPractitionerStudio?: (tab?: 'edd' | 'lithology' | 'screening' | 'boq') => void;
 }
 
 export const FieldRiskHubModule: React.FC<FieldRiskHubModuleProps> = ({
@@ -43,6 +47,8 @@ export const FieldRiskHubModule: React.FC<FieldRiskHubModuleProps> = ({
   fieldLogVersion,
   onOpenFieldPad,
   onOpenFieldOps,
+  onOpenRemediationDesign,
+  onOpenPractitionerStudio,
 }) => {
   const [activeTab, setActiveTab] = useState<FieldRiskTab>(initialTab);
   const [selectedWellId, setSelectedWellId] = useState<string>(site.wells[0]?.id ?? '');
@@ -216,6 +222,26 @@ export const FieldRiskHubModule: React.FC<FieldRiskHubModuleProps> = ({
               <span>CoC Bottle Planner</span>
               <ArrowUpRight className="w-3.5 h-3.5" />
             </button>
+            {onOpenRemediationDesign && (
+              <button
+                type="button"
+                onClick={() => onOpenRemediationDesign('pt')}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded text-xs font-semibold bg-[#b91c1c] hover:bg-[#991b1b] text-white transition-colors whitespace-nowrap shrink-0"
+              >
+                <span>Remediation Design (P&amp;T · NAPL · PFAS · SVE)</span>
+                <ArrowUpRight className="w-3.5 h-3.5" />
+              </button>
+            )}
+            {onOpenPractitionerStudio && (
+              <button
+                type="button"
+                onClick={() => onOpenPractitionerStudio('boq')}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded text-xs font-semibold bg-white dark:bg-[#1f1f1f] text-[#18181b] dark:text-[#f3f1ec] border border-[#cfc8bc] dark:border-[#333] hover:border-[#1d4e89] transition-colors whitespace-nowrap shrink-0"
+              >
+                <span>EDD · Fence · Screening · BoQ</span>
+                <ArrowUpRight className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
         </div>
 
@@ -264,12 +290,13 @@ export const FieldRiskHubModule: React.FC<FieldRiskHubModuleProps> = ({
                   ? 'text-[#0f766e] dark:text-[#2dd4bf]'
                   : 'text-[#9a6316] dark:text-[#f59e0b]'
               }
-              formulaExpr="Score = 20 + 85 · (N_dec + 0.65·N_stab − 0.8·N_inc) / N_wells"
+              formulaExpr="\mathrm{Score} = 20 + 85 \cdot \frac{N_{\mathrm{dec}} + 0.65\,N_{\mathrm{stab}} - 0.80\,N_{\mathrm{inc}}}{N_{\mathrm{wells}}}"
+              equationNumber="(F.1a)"
               inputs={[
-                { symbol: 'N_dec', label: 'Decreasing Bores', value: `${mna.decreasingCount}` },
-                { symbol: 'N_stab', label: 'Stable Bores', value: `${mna.stableCount}` },
-                { symbol: 'N_inc', label: 'Increasing Bores', value: `${mna.increasingCount}` },
-                { symbol: 'N_wells', label: 'Total Network', value: `${mna.wells.length}` },
+                { symbol: 'N_{\\mathrm{dec}}', label: 'Decreasing Bores', value: `${mna.decreasingCount}` },
+                { symbol: 'N_{\\mathrm{stab}}', label: 'Stable Bores', value: `${mna.stableCount}` },
+                { symbol: 'N_{\\mathrm{inc}}', label: 'Increasing Bores', value: `${mna.increasingCount}` },
+                { symbol: 'N_{\\mathrm{wells}}', label: 'Total Network', value: `${mna.wells.length}` },
               ]}
               sensitivityDriver="Plume leading-edge trend & field bore overrides"
               sourceModel="EPA OSWER 9200.4-17P"
@@ -278,10 +305,11 @@ export const FieldRiskHubModule: React.FC<FieldRiskHubModuleProps> = ({
               label="Median Attenuation Half-Life"
               value={mna.medianHalfLifeYr !== null ? `${mna.medianHalfLifeYr.toFixed(1)} yr` : 'N/A'}
               sublabel="First-order log-linear decay t½"
-              formulaExpr="t½ = ln(2) / k,  k = (ln C_0 − ln C_T) / Δt"
+              formulaExpr="t_{1/2} = \frac{\ln 2}{k}, \qquad k = \frac{\ln C_0 - \ln C_T}{\Delta t}"
+              equationNumber="(F.1b)"
               inputs={[
-                { symbol: 'Δt', label: 'Monitoring Span', value: '1.75 yr (8 qtrs)' },
-                { symbol: 'C_crit', label: 'GW Criterion', value: `${mna.criterion.toFixed(3)} ${site.gwUnit}` },
+                { symbol: '\\Delta t', label: 'Monitoring Span', value: '1.75 yr (8 qtrs)' },
+                { symbol: 'C_{\\mathrm{crit}}', label: 'GW Criterion', value: `${mna.criterion.toFixed(3)} ${site.gwUnit}` },
               ]}
               sensitivityDriver="First-order natural attenuation constant k"
               sourceModel="Buscheck-Alcantar"
@@ -296,10 +324,11 @@ export const FieldRiskHubModule: React.FC<FieldRiskHubModuleProps> = ({
                   : '> 50 yr'
               }
               sublabel={`Target <= ${mna.criterion.toFixed(3)} ${site.gwUnit}`}
-              formulaExpr="T_clean = max(0, ln(C_latest / C_crit) / k)"
+              formulaExpr="T_{\mathrm{clean}} = \max\!\left(0,\; \frac{\ln\!\left(C_{\mathrm{latest}} / C_{\mathrm{crit}}\right)}{k}\right)"
+              equationNumber="(F.1c)"
               inputs={[
-                { symbol: 'C_crit', label: 'Statutory Trigger', value: `${mna.criterion.toFixed(3)} ${site.gwUnit}` },
-                { symbol: 'Overrides', label: 'Live Field Entries', value: `${Object.keys(fieldOverrides).length} bores` },
+                { symbol: 'C_{\\mathrm{crit}}', label: 'Statutory Trigger', value: `${mna.criterion.toFixed(3)} ${site.gwUnit}` },
+                { symbol: 'N_{\\mathrm{fld}}', label: 'Live Field Entries', value: `${Object.keys(fieldOverrides).length} bores` },
               ]}
               sensitivityDriver="Jurisdiction threshold multiplier & latest sample"
               sourceModel="MNA Closure Projection"
@@ -313,10 +342,11 @@ export const FieldRiskHubModule: React.FC<FieldRiskHubModuleProps> = ({
                   : 'Select well below'
               }
               valueClassName={selectedWell ? verdictTone(selectedWell.trendVerdict) : undefined}
-              formulaExpr="S = Σ_{i<j} sgn(C_j − C_i),  Z = (S ± 1) / √Var(S)"
+              formulaExpr="S = \sum_{i < j} \operatorname{sgn}(C_j - C_i), \qquad Z = \frac{S \pm 1}{\sqrt{\operatorname{Var}(S)}}"
+              equationNumber="(F.1d)"
               inputs={[
                 { symbol: 'Z', label: 'Continuity-Corr Z', value: selectedWell ? selectedWell.zScore.toFixed(2) : '0' },
-                { symbol: 'β_Sen', label: 'Theil-Sen Slope', value: selectedWell ? `${selectedWell.senSlopePerYr.toFixed(3)}/yr` : '0' },
+                { symbol: '\\beta_{\\mathrm{Sen}}', label: 'Theil-Sen Slope', value: selectedWell ? `${selectedWell.senSlopePerYr.toFixed(3)}/yr` : '0' },
               ]}
               sensitivityDriver="Monotonic pairwise concentration differences"
               sourceModel="Nonparametric MK Test"
@@ -387,24 +417,31 @@ export const FieldRiskHubModule: React.FC<FieldRiskHubModuleProps> = ({
               </div>
             </div>
 
-            {/* Interactive SVG Trend Chart with Crosshair */}
-            <div className="lg:col-span-6 bg-white dark:bg-[#161616] border border-[#d6d0c4] dark:border-[#2c2c2c] rounded p-4 flex flex-col justify-between">
-              <div className="flex items-start justify-between gap-2 mb-2">
-                <div>
-                  <h3 className="text-sm font-bold text-[#18181b] dark:text-[#f3f1ec]">
-                    {selectedWell?.wellId} · {selectedWell?.label}
-                  </h3>
-                  <p className="text-[11px] text-[#645f57] dark:text-[#9c968d]">
-                    8-Quarter monitoring trajectory vs. statutory trigger ({mna.criterion.toFixed(3)} {site.gwUnit})
-                  </p>
-                </div>
-                {mnaHoverIdx !== null && mnaSeries[mnaHoverIdx] && (
-                  <div className="px-2 py-1 rounded bg-[#18181b] text-white font-mono text-[10px] tabular-nums shrink-0">
-                    {mnaSeries[mnaHoverIdx].label}: {mnaSeries[mnaHoverIdx].conc.toFixed(3)} {site.gwUnit}
-                  </div>
-                )}
-              </div>
-
+            {/* Interactive SVG Trend Chart with Crosshair & Publication Export */}
+            <div className="lg:col-span-6 space-y-3">
+              <MathEquation
+                displayMode
+                equationNumber="(Eq. F.1)"
+                label="Mann–Kendall Statistic & Theil–Sen First-Order Attenuation"
+                latex={
+                  'S = \\sum_{i=1}^{n-1}\\sum_{j=i+1}^{n} \\operatorname{sgn}(C_j - C_i), \\qquad \\beta_{\\mathrm{Sen}} = \\operatorname{median}_{i<j}\\!\\left(\\frac{C_j - C_i}{t_j - t_i}\\right), \\qquad t_{1/2} = \\frac{\\ln 2}{k}'
+                }
+              />
+              <EditorialFigure
+                kicker={`MNA MONITORING TRAJECTORY · ${selectedWell?.wellId ?? site.code}`}
+                title={`${selectedWell?.wellId ?? ''} · ${selectedWell?.label ?? ''}`}
+                subtitle={`8-Quarter monitoring trajectory vs. statutory trigger (${mna.criterion.toFixed(3)} ${site.gwUnit}). Hover across quarters for live crosshair readouts.`}
+                sourceNote={`EPA OSWER 9200.4-17P · ${site.code}`}
+                methodNote={`k = ${selectedWell?.decayRateKPerYr.toFixed(3) ?? '0.000'} yr⁻¹`}
+                exportFilename={`${site.code}_${selectedWell?.wellId ?? 'mna'}_trend`}
+                toolbarRight={
+                  mnaHoverIdx !== null && mnaSeries[mnaHoverIdx] ? (
+                    <span className="px-2 py-1 rounded bg-[#18181b] text-white font-mono text-[10px] tabular-nums shrink-0">
+                      {mnaSeries[mnaHoverIdx].label}: {mnaSeries[mnaHoverIdx].conc.toFixed(3)} {site.gwUnit}
+                    </span>
+                  ) : undefined
+                }
+              >
               <svg
                 viewBox={`0 0 ${mnaW} ${mnaH}`}
                 className="w-full h-56 cursor-crosshair select-none"
@@ -547,6 +584,7 @@ export const FieldRiskHubModule: React.FC<FieldRiskHubModuleProps> = ({
                   </div>
                 </div>
               )}
+              </EditorialFigure>
             </div>
           </div>
         </div>
@@ -555,13 +593,22 @@ export const FieldRiskHubModule: React.FC<FieldRiskHubModuleProps> = ({
       {/* TAB 2: REDOX GEOCHEMISTRY */}
       {activeTab === 'redox' && (
         <div className="space-y-4">
+          <MathEquation
+            displayMode
+            equationNumber="(Eq. F.2)"
+            label="Terminal Electron Acceptor (TEA) Redox Ladder & Charge-Balance Error"
+            latex={
+              '\\mathrm{O}_2 \\succ \\mathrm{NO}_3^- \\succ \\mathrm{Mn(IV)} \\succ \\mathrm{Fe(III)} \\succ \\mathrm{SO}_4^{2-} \\succ \\mathrm{CO}_2/\\mathrm{CH}_4, \\qquad \\mathrm{CBE} = \\frac{\\sum z_c C_c - \\sum |z_a| C_a}{\\sum z_c C_c + \\sum |z_a| C_a}\\times 100\\%'
+            }
+          />
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <FormulaInspectorCard
               label="Dominant Redox Zone"
               value={redox.dominantZone}
               sublabel={`Stage ${redox.zoneIndex + 1} of 5 on TEA thermodynamic ladder`}
               valueClassName="text-[#1d4e89] dark:text-[#93c5fd] text-base"
-              formulaExpr="O₂ >= 1.5 -> Oxic | NO₃ >= 1.0 -> Nitrate | CH₄ >= 0.5 & ORP <= -110 -> Methanogenic"
+              formulaExpr={'\\mathrm{O}_2 \\ge 1.5 \\Rightarrow \\text{Oxic},\\quad \\mathrm{CH}_4 \\ge 0.5 \\land \\mathrm{ORP} \\le -110 \\Rightarrow \\text{Methanogenic}'}
+              equationNumber="(F.2a)"
               inputs={[
                 { symbol: 'DO', label: 'Dissolved O₂', value: `${redoxInput.dissolvedOxygenMgL.toFixed(2)} mg/L` },
                 { symbol: 'ORP', label: 'Redox Potential', value: `${redoxInput.orpMv} mV` },
@@ -849,23 +896,30 @@ export const FieldRiskHubModule: React.FC<FieldRiskHubModuleProps> = ({
               ))}
             </div>
 
-            <div className="lg:col-span-7 bg-white dark:bg-[#161616] border border-[#d6d0c4] dark:border-[#2c2c2c] rounded p-4">
-              <div className="flex items-start justify-between gap-2 mb-2">
-                <div>
-                  <h3 className="text-sm font-bold text-[#18181b] dark:text-[#f3f1ec]">
-                    Downstream Mixing Zone Attenuation Profile
-                  </h3>
-                  <p className="text-[11px] text-[#645f57] dark:text-[#9c968d]">
-                    Surface-water concentration decay along mixing zone vs. 95% aquatic species trigger
-                  </p>
-                </div>
-                {eraHoverIdx !== null && era.profile[eraHoverIdx] && (
-                  <div className="px-2 py-1 rounded bg-[#18181b] text-white font-mono text-[10px] tabular-nums shrink-0">
-                    {era.profile[eraHoverIdx].distM} m: {era.profile[eraHoverIdx].conc.toFixed(4)} {site.gwUnit}
-                  </div>
-                )}
-              </div>
-
+            <div className="lg:col-span-7 space-y-3">
+              <MathEquation
+                displayMode
+                equationNumber="(Eq. F.3)"
+                label="Surface-Water Mixing Zone Dilution Factor & Ecological Hazard Quotient"
+                latex={
+                  '\\mathrm{DAF} = 1 + \\frac{Q_{\\mathrm{river}}}{Q_{\\mathrm{gw}}}, \\qquad C_{\\mathrm{sw}}(x) = \\frac{C_{\\mathrm{gw}}}{1 + (\\mathrm{DAF}-1)\\left(1 - e^{-3x/L_{\\mathrm{mix}}}\\right)}, \\qquad \\mathrm{HQ}_{\\mathrm{eco}} = \\frac{C_{\\mathrm{sw}}(L_{\\mathrm{mix}})}{C_{\\mathrm{eco}}}'
+                }
+              />
+              <EditorialFigure
+                kicker={`SURFACE-WATER ERA MIXING ZONE · ${site.code}`}
+                title="Downstream Mixing Zone Attenuation Profile"
+                subtitle="Surface-water concentration decay along mixing zone vs. 95% aquatic species trigger. Export as SVG or 300 DPI PNG."
+                sourceNote={`River Q = ${eraParams.riverFlowM3s} m³/s · DAF = ${era.daf.toFixed(1)}×`}
+                methodNote={`Aquatic HQ = ${era.aquaticHq.toFixed(2)} · Benthic HQ = ${era.benthicHq.toFixed(2)}`}
+                exportFilename={`${site.code}_era_mixing_zone`}
+                toolbarRight={
+                  eraHoverIdx !== null && era.profile[eraHoverIdx] ? (
+                    <span className="px-2 py-1 rounded bg-[#18181b] text-white font-mono text-[10px] tabular-nums shrink-0">
+                      {era.profile[eraHoverIdx].distM} m: {era.profile[eraHoverIdx].conc.toFixed(4)} {site.gwUnit}
+                    </span>
+                  ) : undefined
+                }
+              >
               <svg
                 viewBox={`0 0 ${eraW} ${eraH}`}
                 className="w-full h-56 cursor-crosshair select-none"
@@ -947,6 +1001,7 @@ export const FieldRiskHubModule: React.FC<FieldRiskHubModuleProps> = ({
                     : `Ecological trigger exceeded at mixing zone boundary. Evaluate hydraulic PRB cutoff or low-flow seasonal discharge controls.`}
                 </span>
               </div>
+              </EditorialFigure>
             </div>
           </div>
         </div>
@@ -955,13 +1010,22 @@ export const FieldRiskHubModule: React.FC<FieldRiskHubModuleProps> = ({
       {/* TAB 4: REMEDIATION GANTT & CASH-FLOW */}
       {activeTab === 'gantt' && (
         <div className="space-y-4">
+          <MathEquation
+            displayMode
+            equationNumber="(Eq. F.4)"
+            label="5-Phase Remediation Discounted Cash-Flow (NPV) Schedule"
+            latex={
+              '\\mathrm{NPV}_{\\mathrm{closure}} = \\sum_{t=1}^{T_{\\mathrm{closure}}} \\frac{\\left(\\mathrm{CapEx}_t + \\mathrm{OpEx}_t\\right)(1 + c_{\\mathrm{cont}})}{(1 + r)^{t - 0.5}}'
+            }
+          />
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <FormulaInspectorCard
               label="Total Discounted Cost-to-Closure (NPV)"
               value={`${cur} ${gantt.totalNpv.toLocaleString()}`}
               sublabel={`Discounted at ${ganttParams.discountRatePct.toFixed(1)}% real rate`}
               valueClassName="text-[#1d4e89] dark:text-[#93c5fd]"
-              formulaExpr="NPV = Σ_t [Spend_t · (1 + c_cont)] / (1 + r)^(t − 0.5)"
+              formulaExpr={'\\mathrm{NPV} = \\sum_{t=1}^{T} \\frac{\\mathrm{Spend}_t\\,(1 + c_{\\mathrm{cont}})}{(1 + r)^{t - 0.5}}'}
+              equationNumber="(F.4a)"
               inputs={[
                 { symbol: 'r', label: 'Real Discount', value: `${ganttParams.discountRatePct.toFixed(1)}%` },
                 { symbol: 'c_cont', label: 'Contingency', value: `${ganttParams.contingencyPct}%` },

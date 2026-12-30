@@ -28,10 +28,25 @@ const loadNexus = () =>
   import('./components/NexusStudioModule').then((m) => ({ default: m.NexusStudioModule }));
 const loadFieldRisk = () =>
   import('./components/FieldRiskHubModule').then((m) => ({ default: m.FieldRiskHubModule }));
+const loadRemediation = () =>
+  import('./components/RemediationDesignModule').then((m) => ({
+    default: m.RemediationDesignModule,
+  }));
+const loadGeochemGsr = () =>
+  import('./components/GeochemSustainabilityModule').then((m) => ({
+    default: m.GeochemSustainabilityModule,
+  }));
+const loadSubsurface3d = () =>
+  import('./components/SubsurfaceFlow3dModule').then((m) => ({
+    default: m.SubsurfaceFlow3dModule,
+  }));
 
 const MODULE_PREFETCHERS: Record<string, () => Promise<unknown>> = {
   home: loadHome,
   field_risk: loadFieldRisk,
+  remediation: loadRemediation,
+  geochem_gsr: loadGeochemGsr,
+  subsurface_3d: loadSubsurface3d,
   econometrics: loadEconometrics,
   spde: loadSpde,
   cvar: loadCvar,
@@ -44,6 +59,9 @@ const MODULE_PREFETCHERS: Record<string, () => Promise<unknown>> = {
 
 const CommandHomeDashboard = lazy(loadHome);
 const FieldRiskHubModule = lazy(loadFieldRisk);
+const RemediationDesignModule = lazy(loadRemediation);
+const GeochemSustainabilityModule = lazy(loadGeochemGsr);
+const SubsurfaceFlow3dModule = lazy(loadSubsurface3d);
 const EconometricsModule = lazy(loadEconometrics);
 const SpatialSpdeModule = lazy(loadSpde);
 const CvarReuseModule = lazy(loadCvar);
@@ -167,8 +185,50 @@ const BookmarksAndPlaybooksDrawer = lazy(() =>
     default: m.BookmarksAndPlaybooksDrawer,
   }))
 );
+const PractitionerWorkflowsModal = lazy(() =>
+  import('./components/PractitionerWorkflowsModal').then((m) => ({
+    default: m.PractitionerWorkflowsModal,
+  }))
+);
+const LiveWhatIfDock = lazy(() =>
+  import('./components/LiveWhatIfDock').then((m) => ({
+    default: m.LiveWhatIfDock,
+  }))
+);
+const RegulatoryQaStudioModal = lazy(() =>
+  import('./components/RegulatoryQaStudioModal').then((m) => ({
+    default: m.RegulatoryQaStudioModal,
+  }))
+);
+const CsmPortfolioAndDeskModal = lazy(() =>
+  import('./components/CsmPortfolioAndDeskModal').then((m) => ({
+    default: m.CsmPortfolioAndDeskModal,
+  }))
+);
+const FieldDeliverablesStudioModal = lazy(() =>
+  import('./components/FieldDeliverablesStudioModal').then((m) => ({
+    default: m.FieldDeliverablesStudioModal,
+  }))
+);
+const ExecutiveClosureStudioModal = lazy(() =>
+  import('./components/ExecutiveClosureStudioModal').then((m) => ({
+    default: m.ExecutiveClosureStudioModal,
+  }))
+);
 
 import type { FieldRiskTab } from './components/FieldRiskHubModule';
+import type { RemediationTab } from './components/RemediationDesignModule';
+import type { GeochemGsrTab } from './components/GeochemSustainabilityModule';
+import type { Subsurface3dTab } from './components/SubsurfaceFlow3dModule';
+import type { FieldDeliverablesTab } from './components/FieldDeliverablesStudioModal';
+import type { ExecutiveClosureTab } from './components/ExecutiveClosureStudioModal';
+import type { PractitionerTab } from './components/PractitionerWorkflowsModal';
+import type { RegulatoryQaTab } from './components/RegulatoryQaStudioModal';
+import type { VisualDeskTab } from './components/CsmPortfolioAndDeskModal';
+import type { BoqPushPayload } from './components/SubsurfaceGeochemTabs';
+import type { FavoriteToolId } from './models/portfolioCsmAndSnapshots';
+import type { WaterSampleIons } from './models/geochemFateAndThermal';
+import type { WellHeadObservation } from './models/sustainabilityEcoLtmoGradient';
 import type { FirmTemplate } from './components/MultiJurisdictionBatchModal';
 import type { InverseDesignResult } from './models/novelDecisionEngine';
 import type { DrawerTab } from './components/PipelineContractsDrawer';
@@ -237,6 +297,7 @@ import {
   FileCheck2,
   FileSpreadsheet,
   FlaskConical,
+  Focus,
   FolderUp,
   GitBranch,
   GitCompare,
@@ -255,6 +316,7 @@ import {
   Redo2,
   Save,
   ShieldCheck,
+  SlidersHorizontal,
   Sun,
   Tablet,
   Trash2,
@@ -271,6 +333,9 @@ type PersonaMode = 'research' | 'executive';
 const NAV_ITEMS: { id: ActiveModuleId; label: string }[] = [
   { id: 'home', label: 'Home' },
   { id: 'field_risk', label: 'Field & Risk' },
+  { id: 'remediation', label: 'Remediation' },
+  { id: 'geochem_gsr', label: 'Geochem & GSR' },
+  { id: 'subsurface_3d', label: 'Subsurface 3D' },
   { id: 'econometrics', label: 'Econometrics' },
   { id: 'spde', label: 'Spatial SPDE' },
   { id: 'cvar', label: 'Reuse CVaR' },
@@ -322,7 +387,7 @@ const NAV_PILLARS: {
   },
   {
     id: 'stewardship',
-    label: 'Stewardship & Causal',
+    label: 'Engineering & Stewardship',
     items: [
       {
         id: 'csm',
@@ -333,6 +398,11 @@ const NAV_PILLARS: {
         id: 'twin',
         label: 'Model E · 50-Yr Digital Twin',
         subtitle: 'Animated breakthrough playback, Sobol indices & stopping rules',
+      },
+      {
+        id: 'remediation',
+        label: 'Engineering Suite · 8 Subsurface & Remediation Solvers',
+        subtitle: 'P&T, NAPL, PFAS, SVE, Vapor Intrusion, ISCO/ISCR, Aquifer K/T/S & Cap/PRB',
       },
     ],
   },
@@ -357,6 +427,9 @@ const NAV_PILLARS: {
 const VALID_MODULES: ActiveModuleId[] = [
   'home',
   'field_risk',
+  'remediation',
+  'geochem_gsr',
+  'subsurface_3d',
   'econometrics',
   'spde',
   'cvar',
@@ -489,6 +562,60 @@ export default function App() {
   const [fieldOpsOpen, setFieldOpsOpen] = useState(false);
   const [reviewLogOpen, setReviewLogOpen] = useState(false);
   const [fieldRiskTab, setFieldRiskTab] = useState<FieldRiskTab>('mna');
+  const [remediationTab, setRemediationTab] = useState<RemediationTab>('pt');
+  const [geochemGsrTab, setGeochemGsrTab] = useState<GeochemGsrTab>('domenico');
+  const [subsurface3dTab, setSubsurface3dTab] = useState<Subsurface3dTab>('flow_2d');
+  const [fieldDeliverablesOpen, setFieldDeliverablesOpen] = useState(false);
+  const [fieldDeliverablesTab, setFieldDeliverablesTab] = useState<FieldDeliverablesTab>('borehole_log');
+  const [executiveClosureOpen, setExecutiveClosureOpen] = useState(false);
+  const [executiveClosureTab, setExecutiveClosureTab] = useState<ExecutiveClosureTab>('liability');
+  const [practitionerOpen, setPractitionerOpen] = useState(false);
+  const [practitionerTab, setPractitionerTab] = useState<PractitionerTab>('edd');
+  const [regulatoryQaOpen, setRegulatoryQaOpen] = useState(false);
+  const [regulatoryQaTab, setRegulatoryQaTab] = useState<RegulatoryQaTab>('proucl');
+  const [visualDeskOpen, setVisualDeskOpen] = useState(false);
+  const [visualDeskTab, setVisualDeskTab] = useState<VisualDeskTab>('csm');
+  const [coupledAquiferK, setCoupledAquiferK] = useState<{
+    kMDay: number;
+    tM2Day: number;
+    sourceLabel: string;
+  } | null>(null);
+  const [coupledProuclUcl, setCoupledProuclUcl] = useState<{
+    ucl95: number;
+    method: string;
+  } | null>(null);
+  const [coupledBoqItems, setCoupledBoqItems] = useState<BoqPushPayload[]>([]);
+  const [coupledGradient, setCoupledGradient] = useState<{
+    gradientI: number;
+    bearingDeg: number;
+    compass: string;
+    sourceLabel: string;
+  } | null>(null);
+  const [coupledPlumeLengthM, setCoupledPlumeLengthM] = useState<number | null>(null);
+  const [coupledGsr, setCoupledGsr] = useState<{
+    totalTco2e: number;
+    remedyLabel: string;
+    shadowCost: number;
+  } | null>(null);
+  const [coupledLtmo, setCoupledLtmo] = useState<{
+    tenYrSavings: number;
+    droppedWells: number;
+  } | null>(null);
+  const [coupledCapturePct, setCoupledCapturePct] = useState<number | null>(null);
+  const [coupledMassDischargeGDay, setCoupledMassDischargeGDay] = useState<number | null>(null);
+  const [coupledLiabilityP80K, setCoupledLiabilityP80K] = useState<number | null>(null);
+  const [coupledScheduleMo, setCoupledScheduleMo] = useState<number | null>(null);
+  const [importedWellHeads, setImportedWellHeads] = useState<WellHeadObservation[] | null>(null);
+  const [importedIonSamples, setImportedIonSamples] = useState<WaterSampleIons[] | null>(null);
+  const [whatIfDockOpen, setWhatIfDockOpen] = useState(false);
+  const [focusedMode, setFocusedMode] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.localStorage.getItem('telluris_focused_mode') === 'true';
+    } catch {
+      return false;
+    }
+  });
   const [fieldLogVersion, setFieldLogVersion] = useState(0);
   const [playbookVersion, setPlaybookVersion] = useState(0);
   const [fieldPadOpen, setFieldPadOpen] = useState(false);
@@ -639,6 +766,283 @@ export default function App() {
       return next;
     });
   }, []);
+
+  const openRemediationDesign = useCallback(
+    (tab: RemediationTab = 'pt') => {
+      setRemediationTab(tab);
+      navigateModule('remediation');
+    },
+    [navigateModule]
+  );
+
+  const openGeochemGsr = useCallback(
+    (tab: GeochemGsrTab = 'domenico') => {
+      setGeochemGsrTab(tab);
+      navigateModule('geochem_gsr');
+    },
+    [navigateModule]
+  );
+
+  const openSubsurface3d = useCallback(
+    (tab: Subsurface3dTab = 'flow_2d') => {
+      setSubsurface3dTab(tab);
+      navigateModule('subsurface_3d');
+    },
+    [navigateModule]
+  );
+
+  const openFieldDeliverables = useCallback((tab: FieldDeliverablesTab = 'borehole_log') => {
+    setFieldDeliverablesTab(tab);
+    setFieldDeliverablesOpen(true);
+  }, []);
+
+  const openExecutiveClosure = useCallback((tab: ExecutiveClosureTab = 'liability') => {
+    setExecutiveClosureTab(tab);
+    setExecutiveClosureOpen(true);
+  }, []);
+
+  const openPractitionerStudio = useCallback((tab: PractitionerTab = 'edd') => {
+    setPractitionerTab(tab);
+    setPractitionerOpen(true);
+  }, []);
+
+  const openRegulatoryQaStudio = useCallback((tab: RegulatoryQaTab = 'proucl') => {
+    setRegulatoryQaTab(tab);
+    setRegulatoryQaOpen(true);
+  }, []);
+
+  const openVisualDesk = useCallback((tab: VisualDeskTab = 'csm') => {
+    setVisualDeskTab(tab);
+    setVisualDeskOpen(true);
+  }, []);
+
+  useEffect(() => {
+    setCoupledAquiferK(null);
+    setCoupledProuclUcl(null);
+    setCoupledBoqItems([]);
+    setCoupledGradient(null);
+    setCoupledPlumeLengthM(null);
+    setCoupledGsr(null);
+    setCoupledLtmo(null);
+    setCoupledCapturePct(null);
+    setCoupledMassDischargeGDay(null);
+    setCoupledLiabilityP80K(null);
+    setCoupledScheduleMo(null);
+    setImportedWellHeads(null);
+    setImportedIonSamples(null);
+  }, [siteId]);
+
+  const handlePushAquiferKT = useCallback(
+    (kMDay: number, tM2Day: number, sourceLabel: string) => {
+      setCoupledAquiferK({ kMDay, tM2Day, sourceLabel });
+      showToast(`Coupled Aquifer K = ${kMDay.toFixed(2)} m/d (T = ${tM2Day.toFixed(1)} m²/d) into P&T Capture Designer.`);
+    },
+    [showToast]
+  );
+
+  const handlePushProUcl = useCallback(
+    (ucl95: number, method: string) => {
+      setCoupledProuclUcl({ ucl95, method });
+      showToast(`Coupled ProUCL 95% UCL (${ucl95.toFixed(2)} µg/L, ${method}) into Regulatory Screening Matrix.`);
+    },
+    [showToast]
+  );
+
+  const handlePushBoqItem = useCallback(
+    (item: BoqPushPayload) => {
+      setCoupledBoqItems((prev) => [...prev, item]);
+      showToast(`Added "${item.description}" into Remediation BoQ Estimator.`);
+    },
+    [showToast]
+  );
+
+  const handlePushGradient = useCallback(
+    (gradientI: number, bearingDeg: number, compass: string, sourceLabel: string) => {
+      setCoupledGradient({ gradientI, bearingDeg, compass, sourceLabel });
+      showToast(`Coupled Hydraulic Gradient i = ${gradientI.toFixed(5)} (${bearingDeg.toFixed(0)}° ${compass}) across P&T, Domenico, SSL/DAF & CSM.`);
+    },
+    [showToast]
+  );
+
+  const handlePushPlumeLength = useCallback(
+    (plumeLengthM: number) => {
+      setCoupledPlumeLengthM(plumeLengthM);
+      showToast(`Coupled Domenico 3D Plume reach (${plumeLengthM.toFixed(0)} m) into Command Home & PE Calc Brief.`);
+    },
+    [showToast]
+  );
+
+  const handlePushGsrCarbon = useCallback(
+    (totalTco2e: number, remedyLabel: string, shadowCost: number) => {
+      setCoupledGsr({ totalTco2e, remedyLabel, shadowCost });
+      showToast(`Coupled GSR Carbon (${totalTco2e.toFixed(1)} tCO₂e · ${remedyLabel}) into Portfolio, Snapshots & PE Calc Brief.`);
+    },
+    [showToast]
+  );
+
+  const handlePushLtmoSavings = useCallback(
+    (tenYrSavings: number, droppedWells: number) => {
+      setCoupledLtmo({ tenYrSavings, droppedWells });
+      showToast(`Coupled LTMO 10-Yr O&M Savings (${(tenYrSavings / 1000).toFixed(1)}k, ${droppedWells} wells optimized) across Portfolio & Snapshots.`);
+    },
+    [showToast]
+  );
+
+  const handlePushCaptureEfficiency = useCallback(
+    (capturePct: number, fluxGDay: number) => {
+      setCoupledCapturePct(capturePct);
+      setCoupledMassDischargeGDay(fluxGDay);
+      showToast(`Coupled 2D Plume Capture (${capturePct.toFixed(1)}%, flux ${fluxGDay.toFixed(1)} g/d) into Command Home, Snapshots & PE PDF.`);
+    },
+    [showToast]
+  );
+
+  const handlePushMassDischarge = useCallback(
+    (massDischargeGDay: number, fluxAvgConcUgL: number) => {
+      setCoupledMassDischargeGDay(massDischargeGDay);
+      showToast(`Coupled Transect Mass Discharge (${massDischargeGDay.toFixed(1)} g/d, C_f = ${fluxAvgConcUgL.toFixed(1)} µg/L) into PE Calc Brief.`);
+    },
+    [showToast]
+  );
+
+  const handlePushLiabilityP80 = useCallback(
+    (p80K: number, aroNpvP80K: number, adequacyStatus: string) => {
+      setCoupledLiabilityP80K(aroNpvP80K);
+      showToast(`Coupled ASTM E2137 P80 Reserve (${Math.round(p80K)}k, ARO NPV ${Math.round(aroNpvP80K)}k · ${adequacyStatus}) across Workbench.`);
+    },
+    [showToast]
+  );
+
+  const handlePushScheduleMonths = useCallback(
+    (totalMonths: number, permitDelayMo: number) => {
+      setCoupledScheduleMo(totalMonths);
+      showToast(`Coupled Critical Path Schedule (${totalMonths} mo, +${permitDelayMo} mo permit stress) into Command Home, Snapshots & PE PDF.`);
+    },
+    [showToast]
+  );
+
+  const handleTriggerFavorite = useCallback(
+    (toolId: FavoriteToolId) => {
+      switch (toolId) {
+        case 'remediation_pt':
+          openRemediationDesign('pt');
+          break;
+        case 'remediation_vi':
+          openRemediationDesign('vi');
+          break;
+        case 'remediation_isco':
+          openRemediationDesign('isco');
+          break;
+        case 'remediation_aquifer':
+          openRemediationDesign('aquifer');
+          break;
+        case 'flow_2d':
+          openSubsurface3d('flow_2d');
+          break;
+        case 'block_3d':
+          openSubsurface3d('block_3d');
+          break;
+        case 'voronoi_transect':
+          openSubsurface3d('voronoi_transect');
+          break;
+        case 'domenico_plume':
+          openGeochemGsr('domenico');
+          break;
+        case 'piper_redox':
+          openGeochemGsr('piper');
+          break;
+        case 'gsr_carbon':
+          openGeochemGsr('gsr');
+          break;
+        case 'ltmo_opt':
+          openGeochemGsr('ltmo');
+          break;
+        case 'grad_contour':
+          openGeochemGsr('gradient');
+          break;
+        case 'liability_e2137':
+          openExecutiveClosure('liability');
+          break;
+        case 'gantt_bids':
+          openExecutiveClosure('gantt');
+          break;
+        case 'plate_composer':
+          openExecutiveClosure('plate_composer');
+          break;
+        case 'proucl':
+          openRegulatoryQaStudio('proucl');
+          break;
+        case 'parcc_qa':
+          openRegulatoryQaStudio('parcc');
+          break;
+        case 'waste_tclp':
+          openRegulatoryQaStudio('waste');
+          break;
+        case 'rap_pdf':
+          openRegulatoryQaStudio('rap');
+          break;
+        case 'csm_builder':
+          openVisualDesk('csm');
+          break;
+        case 'portfolio_matrix':
+          openVisualDesk('portfolio');
+          break;
+        case 'chem_desk':
+          openVisualDesk('chem_desk');
+          break;
+        case 'edd_importer':
+          openPractitionerStudio('edd');
+          break;
+        case 'boq_estimator':
+          openPractitionerStudio('boq');
+          break;
+        case 'borehole_log':
+          openFieldDeliverables('borehole_log');
+          break;
+        case 'hydrograph_overlay':
+          openFieldDeliverables('hydrograph');
+          break;
+        case 'calc_brief_pdf':
+          openFieldDeliverables('calc_brief');
+          break;
+        case 'field_pad':
+          setFieldPadOpen(true);
+          break;
+      }
+    },
+    [
+      openRemediationDesign,
+      openSubsurface3d,
+      openGeochemGsr,
+      openExecutiveClosure,
+      openFieldDeliverables,
+      openRegulatoryQaStudio,
+      openVisualDesk,
+      openPractitionerStudio,
+    ]
+  );
+
+  const toggleFocusedMode = useCallback(() => {
+    setFocusedMode((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('telluris_focused_mode', String(next));
+      } catch {
+        // Ignore storage errors
+      }
+      setPersonaMode(next ? 'executive' : 'research');
+      return next;
+    });
+  }, []);
+
+  const handleApplyWhatIf = useCallback(
+    (overrides: Partial<NarrativePreset['overrides']>) => {
+      setInverseOverrides((prev) => ({ ...(prev ?? {}), ...overrides }));
+      setPresetRevision((r) => r + 1);
+      showToast('Applied What-If sensitivity levers across active workbench models.');
+    },
+    [showToast]
+  );
   const [authUser, setAuthUser] = useState<User | null>(null);
 
   const [theme, setTheme] = useState<ThemeMode>(() => {
@@ -1488,6 +1892,7 @@ export default function App() {
         reader.readAsText(file);
       }}
       data-field-mode={fieldMode ? 'true' : 'false'}
+      data-focused-mode={focusedMode ? 'true' : 'false'}
       className="min-h-screen flex flex-col overflow-x-hidden bg-[#e8e3dc] dark:bg-[#0f0f0f] text-[#18181b] dark:text-[#f3f1ec] transition-colors duration-150 relative"
     >
       {/* Global Drag-and-Drop Overlay for Lab CSVs & .telluris.json Bundles */}
@@ -1574,6 +1979,41 @@ export default function App() {
               }`}
             >
               Field &amp; Risk
+            </button>
+
+            <button
+              type="button"
+              aria-current={displayedModule === 'geochem_gsr' ? 'page' : undefined}
+              onMouseEnter={() => prefetchModule('geochem_gsr')}
+              onFocus={() => prefetchModule('geochem_gsr')}
+              onClick={() => {
+                openGeochemGsr(geochemGsrTab);
+                setOpenPillar(null);
+              }}
+              className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap shrink-0 ${
+                displayedModule === 'geochem_gsr'
+                  ? 'bg-[#b91c1c] text-white shadow-xs'
+                  : 'text-[#524d46] dark:text-[#a8a298] hover:text-[#18181b] dark:hover:text-white hover:bg-[#e8e3dc] dark:hover:bg-[#222222]'
+              }`}
+            >
+              Geochem &amp; GSR
+            </button>
+            <button
+              type="button"
+              aria-current={displayedModule === 'subsurface_3d' ? 'page' : undefined}
+              onMouseEnter={() => prefetchModule('subsurface_3d')}
+              onFocus={() => prefetchModule('subsurface_3d')}
+              onClick={() => {
+                openSubsurface3d(subsurface3dTab);
+                setOpenPillar(null);
+              }}
+              className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap shrink-0 ${
+                displayedModule === 'subsurface_3d'
+                  ? 'bg-[#b91c1c] text-white shadow-xs'
+                  : 'text-[#524d46] dark:text-[#a8a298] hover:text-[#18181b] dark:hover:text-white hover:bg-[#e8e3dc] dark:hover:bg-[#222222]'
+              }`}
+            >
+              Subsurface 3D
             </button>
 
             {NAV_PILLARS.map((pillar) => {
@@ -1724,6 +2164,36 @@ export default function App() {
               }`}
             >
               Field &amp; Risk
+            </button>
+            <button
+              type="button"
+              aria-current={displayedModule === 'geochem_gsr' ? 'page' : undefined}
+              onClick={() => {
+                openGeochemGsr(geochemGsrTab);
+                setMobileOpenPillar(null);
+              }}
+              className={`min-h-[44px] px-3.5 py-2 text-xs font-semibold rounded-md whitespace-nowrap shrink-0 ${
+                displayedModule === 'geochem_gsr'
+                  ? 'bg-[#b91c1c] text-white'
+                  : 'text-[#524d46] dark:text-[#a8a298] hover:bg-[#e8e3dc] dark:hover:bg-[#222222]'
+              }`}
+            >
+              Geochem &amp; GSR
+            </button>
+            <button
+              type="button"
+              aria-current={displayedModule === 'subsurface_3d' ? 'page' : undefined}
+              onClick={() => {
+                openSubsurface3d(subsurface3dTab);
+                setMobileOpenPillar(null);
+              }}
+              className={`min-h-[44px] px-3.5 py-2 text-xs font-semibold rounded-md whitespace-nowrap shrink-0 ${
+                displayedModule === 'subsurface_3d'
+                  ? 'bg-[#b91c1c] text-white'
+                  : 'text-[#524d46] dark:text-[#a8a298] hover:bg-[#e8e3dc] dark:hover:bg-[#222222]'
+              }`}
+            >
+              Subsurface 3D
             </button>
             {NAV_PILLARS.map((pillar) => {
               const hasActive = pillar.items.some((i) => i.id === displayedModule);
@@ -2028,6 +2498,34 @@ export default function App() {
                 Executive
               </button>
             </div>
+
+            <button
+              type="button"
+              onClick={() => setWhatIfDockOpen((v) => !v)}
+              title="Toggle Live What-If Sensitivity Dock (LOR, γ, rainfall, cutoff)"
+              className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium border rounded transition-colors cursor-pointer ${
+                whatIfDockOpen
+                  ? 'bg-[#9f1d35] text-white border-[#9f1d35]'
+                  : 'text-[#524d46] dark:text-[#a8a298] bg-[#f8f5ef] dark:bg-[#1a1a1a] border-[#cfc8bc] dark:border-[#2e2e2e] hover:border-[#9f1d35]'
+              }`}
+            >
+              <SlidersHorizontal className="w-3 h-3" />
+              <span className="hidden lg:inline">What-If</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleFocusedMode}
+              title="Toggle Focused Consulting Mode (streamlines academic chrome for consulting workflows)"
+              className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium border rounded transition-colors cursor-pointer ${
+                focusedMode
+                  ? 'bg-[#0f766e] text-white border-[#0f766e]'
+                  : 'text-[#524d46] dark:text-[#a8a298] bg-[#f8f5ef] dark:bg-[#1a1a1a] border-[#cfc8bc] dark:border-[#2e2e2e] hover:border-[#0f766e]'
+              }`}
+            >
+              <Focus className="w-3 h-3" />
+              <span className="hidden xl:inline">{focusedMode ? 'Focused: ON' : 'Focused'}</span>
+            </button>
 
             <button
               type="button"
@@ -2351,6 +2849,19 @@ export default function App() {
                 setBookmarksPlaybooksTab('playbooks');
                 setBookmarksPlaybooksOpen(true);
               }}
+              onTriggerFavorite={handleTriggerFavorite}
+              onOpenGeochemGsr={openGeochemGsr}
+              onOpenFieldDeliverables={openFieldDeliverables}
+              onOpenSubsurface3d={openSubsurface3d}
+              onOpenExecutiveClosure={openExecutiveClosure}
+              coupledGradient={coupledGradient}
+              coupledGsr={coupledGsr}
+              coupledLtmo={coupledLtmo}
+              coupledPlumeLengthM={coupledPlumeLengthM}
+              coupledCapturePct={coupledCapturePct}
+              coupledMassDischargeGDay={coupledMassDischargeGDay}
+              coupledLiabilityP80K={coupledLiabilityP80K}
+              coupledScheduleMo={coupledScheduleMo}
               playbookVersion={playbookVersion}
             />
           </KeepAliveSlot>
@@ -2366,6 +2877,67 @@ export default function App() {
               fieldLogVersion={fieldLogVersion}
               onOpenFieldPad={() => setFieldPadOpen(true)}
               onOpenFieldOps={() => setFieldOpsOpen(true)}
+              onOpenRemediationDesign={openRemediationDesign}
+              onOpenPractitionerStudio={openPractitionerStudio}
+            />
+          </KeepAliveSlot>
+        )}
+
+        {visitedModules.remediation && (
+          <KeepAliveSlot active={activeModule === 'remediation'}>
+            <RemediationDesignModule
+              site={deferredCoupledSite}
+              jurisdiction={deferredJurisdiction}
+              receipt={runReceipt}
+              initialTab={remediationTab}
+              focusedMode={focusedMode}
+              coupledAquiferK={coupledAquiferK}
+              coupledGradient={coupledGradient}
+              onPushAquiferKT={handlePushAquiferKT}
+              onPushBoqItem={handlePushBoqItem}
+              onOpenChemDesk={() => openVisualDesk('chem_desk')}
+              onOpenPractitionerStudio={openPractitionerStudio}
+              onOpenFieldRisk={openFieldRisk}
+            />
+          </KeepAliveSlot>
+        )}
+
+        {visitedModules.geochem_gsr && (
+          <KeepAliveSlot active={activeModule === 'geochem_gsr'}>
+            <GeochemSustainabilityModule
+              site={deferredCoupledSite}
+              jurisdiction={deferredJurisdiction}
+              receipt={runReceipt}
+              initialTab={geochemGsrTab}
+              focusedMode={focusedMode}
+              coupledAquiferK={coupledAquiferK}
+              coupledGradient={coupledGradient}
+              importedWellHeads={importedWellHeads}
+              importedIonSamples={importedIonSamples}
+              onPushGradient={handlePushGradient}
+              onPushPlumeLength={handlePushPlumeLength}
+              onPushGsrCarbon={handlePushGsrCarbon}
+              onPushLtmoSavings={handlePushLtmoSavings}
+              onPushBoqItem={handlePushBoqItem}
+              onOpenFieldDeliverables={openFieldDeliverables}
+            />
+          </KeepAliveSlot>
+        )}
+
+        {visitedModules.subsurface_3d && (
+          <KeepAliveSlot active={activeModule === 'subsurface_3d'}>
+            <SubsurfaceFlow3dModule
+              site={deferredCoupledSite}
+              jurisdiction={deferredJurisdiction}
+              receipt={runReceipt}
+              initialTab={subsurface3dTab}
+              focusedMode={focusedMode}
+              coupledAquiferK={coupledAquiferK}
+              coupledGradient={coupledGradient}
+              onPushCaptureEfficiency={handlePushCaptureEfficiency}
+              onPushMassDischarge={handlePushMassDischarge}
+              onPushBoqItem={handlePushBoqItem}
+              onOpenExecutiveClosure={openExecutiveClosure}
             />
           </KeepAliveSlot>
         )}
@@ -2394,6 +2966,8 @@ export default function App() {
               onCascadeUpdate={handleSpdeCascade}
               onOpenFieldRisk={openFieldRisk}
               onOpenFieldPad={() => setFieldPadOpen(true)}
+              onOpenRemediationDesign={openRemediationDesign}
+              onOpenPractitionerStudio={openPractitionerStudio}
             />
           </KeepAliveSlot>
         )}
@@ -2408,6 +2982,8 @@ export default function App() {
               personaMode={personaMode}
               onCascadeUpdate={handleCvarCascade}
               onOpenFieldRisk={openFieldRisk}
+              onOpenRemediationDesign={openRemediationDesign}
+              onOpenPractitionerStudio={openPractitionerStudio}
             />
           </KeepAliveSlot>
         )}
@@ -2435,6 +3011,7 @@ export default function App() {
               personaMode={personaMode}
               cascadeLinks={cascadeLinks}
               onOpenFieldRisk={openFieldRisk}
+              onOpenRemediationDesign={openRemediationDesign}
             />
           </KeepAliveSlot>
         )}
@@ -2719,6 +3296,18 @@ export default function App() {
             isClientBriefing={isReadOnlyView}
             showDiffBar={showDiffBar}
             isSignedIn={Boolean(authUser)}
+            whatIfDockOpen={whatIfDockOpen}
+            focusedMode={focusedMode}
+            onToggleWhatIfDock={() => setWhatIfDockOpen((v) => !v)}
+            onToggleFocusedMode={toggleFocusedMode}
+            onOpenRemediationDesign={openRemediationDesign}
+            onOpenGeochemGsr={openGeochemGsr}
+            onOpenSubsurface3d={openSubsurface3d}
+            onOpenExecutiveClosure={openExecutiveClosure}
+            onOpenFieldDeliverables={openFieldDeliverables}
+            onOpenPractitionerStudio={openPractitionerStudio}
+            onOpenRegulatoryQaStudio={openRegulatoryQaStudio}
+            onOpenVisualDesk={openVisualDesk}
             onOpenFieldRisk={() => openFieldRisk('mna')}
             onOpenFieldPad={() => setFieldPadOpen(true)}
             onOpenPlaybooks={() => {
@@ -2839,6 +3428,152 @@ export default function App() {
         </Suspense>
       )}
 
+      {practitionerOpen && (
+        <Suspense fallback={null}>
+          <PractitionerWorkflowsModal
+            open={practitionerOpen}
+            initialTab={practitionerTab}
+            onClose={() => setPractitionerOpen(false)}
+            site={coupledSite}
+            jurisdiction={jurisdiction}
+            baseDirectCost={liveDeltaMetrics.directCost}
+            receipt={runReceipt}
+            coupledProuclUcl={coupledProuclUcl}
+            coupledBoqItems={coupledBoqItems}
+            onPushedFieldLogs={() => {
+              setFieldLogVersion((v) => v + 1);
+              showToast('Pushed normalized EDD well statistics into Field Borehole Logs.');
+            }}
+          />
+        </Suspense>
+      )}
+
+      {regulatoryQaOpen && (
+        <Suspense fallback={null}>
+          <RegulatoryQaStudioModal
+            open={regulatoryQaOpen}
+            initialTab={regulatoryQaTab}
+            onClose={() => setRegulatoryQaOpen(false)}
+            site={coupledSite}
+            jurisdiction={jurisdiction}
+            baseDirectCost={liveDeltaMetrics.directCost}
+            receipt={runReceipt}
+            onPushProUcl={handlePushProUcl}
+            onPushBoqItem={handlePushBoqItem}
+          />
+        </Suspense>
+      )}
+
+      {visualDeskOpen && (
+        <Suspense fallback={null}>
+          <CsmPortfolioAndDeskModal
+            open={visualDeskOpen}
+            initialTab={visualDeskTab}
+            onClose={() => setVisualDeskOpen(false)}
+            site={coupledSite}
+            jurisdiction={jurisdiction}
+            allSites={allSitesList}
+            activeModule={activeModule}
+            receipt={runReceipt}
+            directCost={liveDeltaMetrics.directCost}
+            cvar95={liveDeltaMetrics.cvar95}
+            coupledK_mDay={coupledAquiferK?.kMDay ?? null}
+            coupledProuclUcl={coupledProuclUcl?.ucl95 ?? null}
+            coupledBoqExtrasCount={coupledBoqItems.length}
+            coupledGradientI={coupledGradient?.gradientI ?? null}
+            coupledBearingDeg={coupledGradient?.bearingDeg ?? null}
+            coupledGsrTco2e={coupledGsr?.totalTco2e ?? null}
+            coupledLtmoSavings={coupledLtmo?.tenYrSavings ?? null}
+            coupledCapturePct={coupledCapturePct}
+            coupledMassDischargeGDay={coupledMassDischargeGDay}
+            coupledLiabilityP80K={coupledLiabilityP80K}
+            coupledScheduleMo={coupledScheduleMo}
+            onSelectSite={(id) => {
+              setSiteId(id);
+              showToast('Switched active benchmark site from Portfolio Allocator.');
+            }}
+            onRestoreSnapshotContext={(sId, jId, mod) => {
+              setSiteId(sId);
+              setJurisdictionId(jId);
+              navigateModule(mod);
+              showToast('Restored site, jurisdiction & module from offline project snapshot.');
+            }}
+          />
+        </Suspense>
+      )}
+
+      {fieldDeliverablesOpen && (
+        <Suspense fallback={null}>
+          <FieldDeliverablesStudioModal
+            open={fieldDeliverablesOpen}
+            initialTab={fieldDeliverablesTab}
+            onClose={() => setFieldDeliverablesOpen(false)}
+            site={coupledSite}
+            jurisdiction={jurisdiction}
+            receipt={runReceipt}
+            coupledMetrics={{
+              directCost: liveDeltaMetrics.directCost,
+              cvar95: liveDeltaMetrics.cvar95,
+              aquiferK_mDay: coupledAquiferK?.kMDay ?? null,
+              proucl95Ucl: coupledProuclUcl?.ucl95 ?? null,
+              gradientI: coupledGradient?.gradientI ?? null,
+              bearingDeg: coupledGradient?.bearingDeg ?? null,
+              gsrTco2e: coupledGsr?.totalTco2e ?? null,
+              ltmo10YrSavings: coupledLtmo?.tenYrSavings ?? null,
+              plumeLengthM: coupledPlumeLengthM,
+              captureEfficiencyPct: coupledCapturePct,
+              massDischargeGDay: coupledMassDischargeGDay,
+              liabilityP80K: coupledLiabilityP80K,
+              scheduleMonths: coupledScheduleMo,
+            }}
+            onApplyRoutedWellHeads={(heads) => {
+              setImportedWellHeads(heads);
+              showToast(`Loaded ${heads.length} well gauging heads into Potentiometric Gradient Triangulator.`);
+            }}
+            onApplyRoutedIonSamples={(samples) => {
+              setImportedIonSamples(samples);
+              showToast(`Loaded ${samples.length} major-ion water samples into Piper & Redox Lab.`);
+            }}
+            onOpenGeochemTab={(t) => {
+              setFieldDeliverablesOpen(false);
+              openGeochemGsr(t);
+            }}
+          />
+        </Suspense>
+      )}
+
+      {executiveClosureOpen && (
+        <Suspense fallback={null}>
+          <ExecutiveClosureStudioModal
+            open={executiveClosureOpen}
+            initialTab={executiveClosureTab}
+            onClose={() => setExecutiveClosureOpen(false)}
+            site={coupledSite}
+            jurisdiction={jurisdiction}
+            receipt={runReceipt}
+            baseDirectCost={liveDeltaMetrics.directCost}
+            coupledGsrTco2e={coupledGsr?.totalTco2e ?? null}
+            coupledLtmoSavings={coupledLtmo?.tenYrSavings ?? null}
+            coupledCapturePct={coupledCapturePct}
+            onPushLiabilityP80={handlePushLiabilityP80}
+            onPushScheduleMonths={handlePushScheduleMonths}
+          />
+        </Suspense>
+      )}
+
+      {whatIfDockOpen && (
+        <Suspense fallback={null}>
+          <LiveWhatIfDock
+            open={whatIfDockOpen}
+            onClose={() => setWhatIfDockOpen(false)}
+            site={coupledSite}
+            jurisdiction={jurisdiction}
+            currentOverrides={effectivePresetOverrides}
+            onApplyToWorkbench={handleApplyWhatIf}
+          />
+        </Suspense>
+      )}
+
       {cmdOpen && (
         <Suspense fallback={null}>
           <CommandPaletteModal
@@ -2879,6 +3614,22 @@ export default function App() {
               void handleDownloadFullAuditZip();
             }}
             onOpenReviewLog={() => setReviewLogOpen(true)}
+            onOpenRemediationDesign={openRemediationDesign}
+            onOpenGeochemGsr={openGeochemGsr}
+            onOpenSubsurface3d={openSubsurface3d}
+            onOpenExecutiveClosure={openExecutiveClosure}
+            onOpenFieldDeliverables={openFieldDeliverables}
+            onOpenPractitionerStudio={openPractitionerStudio}
+            onOpenRegulatoryQaStudio={openRegulatoryQaStudio}
+            onOpenVisualDesk={openVisualDesk}
+            whatIfDockOpen={whatIfDockOpen}
+            onToggleWhatIfDock={() => setWhatIfDockOpen((v) => !v)}
+            focusedMode={focusedMode}
+            onToggleFocusedMode={toggleFocusedMode}
+            site={coupledSite}
+            allJurisdictions={allJurisdictionsList}
+            onSelectJurisdiction={handleSelectJurisdiction}
+            onRestoreBookmark={handleRestoreBookmark}
             isClientBriefing={isReadOnlyView}
             onToggleClientBriefing={() => {
               setPersonaMode('executive');

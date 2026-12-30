@@ -32,6 +32,8 @@ interface SpatialSpdeModuleProps {
   }) => void;
   onOpenFieldRisk?: (tab: 'mna' | 'redox' | 'era' | 'gantt') => void;
   onOpenFieldPad?: () => void;
+  onOpenRemediationDesign?: (tab?: 'pt' | 'napl' | 'pfas' | 'sve') => void;
+  onOpenPractitionerStudio?: (tab?: 'edd' | 'lithology' | 'screening' | 'boq') => void;
 }
 
 /**
@@ -99,6 +101,8 @@ export const SpatialSpdeModule: React.FC<SpatialSpdeModuleProps> = React.memo(({
   onCascadeUpdate,
   onOpenFieldRisk,
   onOpenFieldPad,
+  onOpenRemediationDesign,
+  onOpenPractitionerStudio,
 }) => {
   const defaultParams: SpdeParams = useMemo(
     () => ({
@@ -2068,6 +2072,24 @@ export const SpatialSpdeModule: React.FC<SpatialSpdeModuleProps> = React.memo(({
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {onOpenRemediationDesign && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenRemediationDesign('pt')}
+                    className="px-3 py-1.5 rounded text-xs font-semibold border border-[#1d4e89] text-[#1d4e89] dark:text-[#93c5fd] hover:bg-[#1d4e89]/10 transition-colors whitespace-nowrap"
+                  >
+                    P&amp;T Capture Design
+                  </button>
+                )}
+                {onOpenPractitionerStudio && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenPractitionerStudio('lithology')}
+                    className="px-3 py-1.5 rounded text-xs font-semibold border border-[#8a5a00] text-[#8a5a00] dark:text-[#fbbf24] hover:bg-[#8a5a00]/10 transition-colors whitespace-nowrap"
+                  >
+                    Lithology Fence
+                  </button>
+                )}
                 {onOpenFieldPad && (
                   <button
                     type="button"

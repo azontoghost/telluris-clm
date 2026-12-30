@@ -79,15 +79,32 @@
   font-family: "Source Serif 4", Georgia, "DejaVu Serif", serif;
 }
 
-/* KaTeX theme contrast harmonization */
+/* KaTeX theme contrast harmonization (Charcoal Dark & Editorial Cream) */
 .katex {
   font-size: 1.02em;
+  color: inherit;
+}
+.katex .frac-line {
+  border-bottom-color: currentColor;
+}
+.katex .sqrt > .root {
+  color: inherit;
 }
 .katex-display {
   margin: 0 !important;
   overflow-x: auto;
   overflow-y: hidden;
   padding: 0.25rem 0;
+}
+.katex-display > .katex {
+  white-space: nowrap;
+}
+.dark .katex {
+  color: #f3f1ec;
+}
+.dark .katex .mrel,
+.dark .katex .mbin {
+  color: #d6d0c4;
 }
 
 /* Precision range slider styling in Editorial Cream & Charcoal Dark */

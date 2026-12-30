@@ -326,10 +326,11 @@ export const CausalCsmModule: React.FC<CausalCsmModuleProps> = React.memo(({
                   ? 'text-[#b07d2b] dark:text-[#fbbf24]'
                   : 'text-[#0f766e] dark:text-[#34d399]'
               }
-              formulaExpr="R_comp = Σ_{r∈{R1,R2,R3}} w_r · P(Expose_r | do(I))"
+              formulaExpr="R_{\mathrm{comp}} = \sum_{r \in \{R_1, R_2, R_3\}} w_r \, \mathbb{P}\!\left(\mathrm{Expose}_r \mid \mathrm{do}(\mathcal{I})\right)"
+              equationNumber="(D.1)"
               inputs={[
-                { symbol: 'Round', label: 'Sampling Round', value: `R${String(events.samplingRound).padStart(2, '0')}` },
-                { symbol: 'Perched', label: 'Water Rise', value: events.perchedWaterRise ? 'Active' : 'Off' },
+                { symbol: 't_R', label: 'Sampling Round', value: `R${String(events.samplingRound).padStart(2, '0')}` },
+                { symbol: 'I_{\\mathrm{GW}}', label: 'Water Rise', value: events.perchedWaterRise ? 'Active' : 'Off' },
               ]}
               sensitivityDriver="Active preferential pathway linkages"
               sourceModel="Model D · Causal CSM"
@@ -339,10 +340,11 @@ export const CausalCsmModule: React.FC<CausalCsmModuleProps> = React.memo(({
               value={`${result.shapleyAttributions[0].shapleySharePct.toFixed(1)}%`}
               sublabel={result.shapleyAttributions[0].pathwayLabel}
               valueClassName="text-[#b91c1c] dark:text-[#f87171]"
-              formulaExpr="φ_p = Σ_{C⊆P\\{p}} w(|C|) · [v(C∪{p}) − v(C)]"
+              formulaExpr="\phi_p = \sum_{C \subseteq \mathcal{P} \setminus \{p\}} \frac{|C|!(|\mathcal{P}|-|C|-1)!}{|\mathcal{P}|!}\left[v(C \cup \{p\}) - v(C)\right]"
+              equationNumber="(D.2)"
               inputs={[
-                { symbol: 'p*', label: 'Leading Path', value: result.shapleyAttributions[0].pathwayLabel.slice(0, 18) },
-                { symbol: 'Σφ', label: 'Efficiency Sum', value: '100.0%' },
+                { symbol: 'p^*', label: 'Leading Path', value: result.shapleyAttributions[0].pathwayLabel.slice(0, 18) },
+                { symbol: '\\sum \\phi_p', label: 'Efficiency Sum', value: '100.0%' },
               ]}
               sensitivityDriver="Exact 2⁴ cooperative game marginal risk"
               sourceModel="Shapley-SPR"
@@ -356,10 +358,11 @@ export const CausalCsmModule: React.FC<CausalCsmModuleProps> = React.memo(({
                   ? 'text-[#9f1d35] dark:text-[#f87171]'
                   : 'text-[#0f766e] dark:text-[#34d399]'
               }
-              formulaExpr="Alert iff ΔP(Path_j) > 0.15 after event toggle"
+              formulaExpr="\mathrm{Alert}_j \iff \Delta \mathbb{P}(\mathrm{Path}_j \mid \mathrm{do}(\mathcal{I})) > 0.15"
+              equationNumber="(D.3)"
               inputs={[
-                { symbol: 'Cap', label: 'Integrity Decay', value: events.capIntegrityDecay ? 'Degraded' : 'Intact' },
-                { symbol: 'Trench', label: 'Utility Cut', value: events.utilityTrenchExcavation ? 'Open' : 'Closed' },
+                { symbol: 'I_{\\mathrm{cap}}', label: 'Integrity Decay', value: events.capIntegrityDecay ? 'Degraded' : 'Intact' },
+                { symbol: 'I_{\\mathrm{cut}}', label: 'Utility Cut', value: events.utilityTrenchExcavation ? 'Open' : 'Closed' },
               ]}
               sensitivityDriver="Subsurface disturbance & cap breaches"
               sourceModel="Dormancy Monitor"
@@ -368,10 +371,11 @@ export const CausalCsmModule: React.FC<CausalCsmModuleProps> = React.memo(({
               label="Active / Complete Edges"
               value={`${result.activeCompleteLinkages} / ${result.edges.length}`}
               sublabel={`Updated at R${String(events.samplingRound).padStart(2, '0')}`}
-              formulaExpr="|E_active| = Σ_{e∈E} 1[P(e) >= τ_complete]"
+              formulaExpr="|E_{\mathrm{active}}| = \sum_{e \in E} \mathbf{1}\!\left[\mathbb{P}(e) \ge \tau_{\mathrm{complete}}\right]"
+              equationNumber="(D.4)"
               inputs={[
                 { symbol: '|E|', label: 'Total DAG Edges', value: `${result.edges.length}` },
-                { symbol: 'Active', label: 'Complete Paths', value: `${result.activeCompleteLinkages}` },
+                { symbol: '|E_{\\mathrm{act}}|', label: 'Complete Paths', value: `${result.activeCompleteLinkages}` },
               ]}
               sensitivityDriver="Source-Pathway-Receptor connectivity"
               sourceModel="Causal DAG G"

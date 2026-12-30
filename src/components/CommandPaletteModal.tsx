@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActiveModuleId, NARRATIVE_PRESETS, NarrativePresetId } from '../utils/reproducibility';
+import type { BenchmarkSite, JurisdictionId, RegulatoryRuleGraph } from '../data/benchmarks';
+import { loadScenarioBookmarks, type ScenarioBookmark } from '../utils/workspaceWorkflowStore';
 import {
   Activity,
   Archive,
@@ -15,11 +17,15 @@ import {
   Command,
   Compass,
   Database,
+  Droplets,
   Eye,
   FileCheck2,
+  FileCode2,
   FileSpreadsheet,
   FlaskConical,
+  Focus,
   GitBranch,
+  GitCompare,
   Globe2,
   GraduationCap,
   HeartPulse,
@@ -27,12 +33,17 @@ import {
   Keyboard,
   LayoutDashboard,
   Layers,
+  MapPin,
   Moon,
+  Scale,
   Search,
   ShieldCheck,
+  Sigma,
+  SlidersHorizontal,
   Sun,
   Tablet,
   TrendingDown,
+  Upload,
   Wand2,
   X,
 } from 'lucide-react';
@@ -74,6 +85,30 @@ interface CommandPaletteModalProps {
   onOpenBookmarks?: () => void;
   onDownloadFullAuditZip?: () => void;
   onOpenReviewLog?: () => void;
+  onOpenRemediationDesign?: (
+    tab?: 'pt' | 'napl' | 'pfas' | 'sve' | 'vi' | 'isco' | 'aquifer' | 'cap_prb'
+  ) => void;
+  onOpenPractitionerStudio?: (tab?: 'edd' | 'lithology' | 'screening' | 'boq') => void;
+  onOpenRegulatoryQaStudio?: (tab?: 'proucl' | 'parcc' | 'waste' | 'rap') => void;
+  onOpenVisualDesk?: (tab?: 'csm' | 'portfolio' | 'chem_desk' | 'snapshots') => void;
+  onOpenGeochemGsr?: (
+    tab?: 'domenico' | 'piper' | 'ssl_daf' | 'thermal_as' | 'gsr' | 'ltmo' | 'gradient' | 'era'
+  ) => void;
+  onOpenFieldDeliverables?: (tab?: 'borehole_log' | 'hydrograph' | 'calc_brief' | 'batch_drop') => void;
+  onOpenSubsurface3d?: (
+    tab?: 'flow_2d' | 'block_3d' | 'voronoi_transect' | 'dewatering' | 'landfill_gas' | 'mass_flux_saff'
+  ) => void;
+  onOpenExecutiveClosure?: (
+    tab?: 'liability' | 'gantt' | 'visl' | 'audit_tracker' | 'tradeoff' | 'plate_composer'
+  ) => void;
+  whatIfDockOpen?: boolean;
+  onToggleWhatIfDock?: () => void;
+  focusedMode?: boolean;
+  onToggleFocusedMode?: () => void;
+  site?: BenchmarkSite;
+  allJurisdictions?: RegulatoryRuleGraph[];
+  onSelectJurisdiction?: (jId: JurisdictionId) => void;
+  onRestoreBookmark?: (bm: ScenarioBookmark) => void;
   isClientBriefing?: boolean;
   onToggleClientBriefing?: () => void;
   fieldMode?: boolean;
@@ -114,6 +149,22 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   onOpenBookmarks,
   onDownloadFullAuditZip,
   onOpenReviewLog,
+  onOpenRemediationDesign,
+  onOpenPractitionerStudio,
+  onOpenRegulatoryQaStudio,
+  onOpenVisualDesk,
+  onOpenGeochemGsr,
+  onOpenFieldDeliverables,
+  onOpenSubsurface3d,
+  onOpenExecutiveClosure,
+  whatIfDockOpen = false,
+  onToggleWhatIfDock,
+  focusedMode = false,
+  onToggleFocusedMode,
+  site,
+  allJurisdictions = [],
+  onSelectJurisdiction,
+  onRestoreBookmark,
   isClientBriefing = false,
   onToggleClientBriefing,
   fieldMode = false,
@@ -153,6 +204,227 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         icon: <TrendingDown className="w-3.5 h-3.5 text-[#0f766e]" />,
         run: () => onSelectModule('field_risk'),
       },
+      {
+        id: 'mod-remediation',
+        category: 'Models',
+        label: 'Subsurface & Remediation Engineering Suite (8 Solvers)',
+        detail: 'P&T Capture, NAPL, PFAS Train, SVE, Vapor Intrusion (J&E), ISCO/ISCR, Aquifer K/T/S & Cap/PRB',
+        icon: <Droplets className="w-3.5 h-3.5 text-[#b91c1c]" />,
+        run: () =>
+          onOpenRemediationDesign ? onOpenRemediationDesign('pt') : onSelectModule('remediation'),
+      },
+      ...(onOpenRemediationDesign
+        ? [
+            {
+              id: 'rem-vi',
+              category: 'Subsurface Engineering',
+              label: 'Vapor Intrusion (Johnson–Ettinger) & SSD Mitigation Solver',
+              detail: 'Eq. R.5 · Vadose diffusion, crack advection Pe, VISL cancer/HQ & SSD fan sizing',
+              icon: <Sigma className="w-3.5 h-3.5 text-[#9f1d35]" />,
+              run: () => onOpenRemediationDesign('vi'),
+            },
+            {
+              id: 'rem-isco',
+              category: 'Subsurface Engineering',
+              label: 'ISCO / ISCR Chemical Amendment & NOD Dosing Calculator',
+              detail: 'Eq. R.6 · Persulfate, permanganate, Fenton, mZVI & EVO stoichiometry + DPT grid',
+              icon: <FlaskConical className="w-3.5 h-3.5 text-[#0f766e]" />,
+              run: () => onOpenRemediationDesign('isco'),
+            },
+            {
+              id: 'rem-aquifer',
+              category: 'Subsurface Engineering',
+              label: 'Aquifer Slug (Bouwer–Rice) & Pumping Test (Cooper–Jacob) Analyzer',
+              detail: 'Eq. R.7 · Solve K, T, S from time-drawdown pairs & push live to P&T Studio',
+              icon: <Activity className="w-3.5 h-3.5 text-[#1d4e89]" />,
+              run: () => onOpenRemediationDesign('aquifer'),
+            },
+            {
+              id: 'rem-cap-prb',
+              category: 'Subsurface Engineering',
+              label: 'Multi-Layer Landfill Cap & ZVI PRB Passivation Longevity',
+              detail: 'Eq. R.8 · Giroud–Bonaparte defect percolation & 30-yr Kozeny–Carman iron fouling',
+              icon: <Layers className="w-3.5 h-3.5 text-[#8a5a00]" />,
+              run: () => onOpenRemediationDesign('cap_prb'),
+            },
+          ]
+        : []),
+      ...(onOpenGeochemGsr
+        ? [
+            {
+              id: 'geo-domenico',
+              category: 'Geochemistry & Sustainability',
+              label: 'Domenico 3D Analytical Plume & Chlorinated Decay Chain',
+              detail: 'Eq. G.1 · 2D horizontal plume contours & PCE → TCE → cis-DCE → VC Bateman chain',
+              icon: <Activity className="w-3.5 h-3.5 text-[#1d4e89]" />,
+              run: () => onOpenGeochemGsr('domenico'),
+            },
+            {
+              id: 'geo-piper',
+              category: 'Geochemistry & Sustainability',
+              label: 'Piper Trilinear, Stiff Polygons & TEAP Redox Facies Lab',
+              detail: 'Eq. G.2 · Ionic CBE%, Piper diamond, Stiff polygons, LSI & reductive dechlorination score',
+              icon: <FlaskConical className="w-3.5 h-3.5 text-[#0f766e]" />,
+              run: () => onOpenGeochemGsr('piper'),
+            },
+            {
+              id: 'geo-ssl',
+              category: 'Geochemistry & Sustainability',
+              label: 'US EPA SSL Soil-to-Groundwater Leaching & DAF Calculator',
+              detail: 'Eq. G.3 · 3-phase equilibrium partitioning & site-specific mixing-zone DAF',
+              icon: <Droplets className="w-3.5 h-3.5 text-[#0f766e]" />,
+              run: () => onOpenGeochemGsr('ssl_daf'),
+            },
+            {
+              id: 'geo-thermal',
+              category: 'Geochemistry & Sustainability',
+              label: 'Thermal Remediation (ERH/TCH) & Air Sparging Designer',
+              detail: 'Eq. G.4 · Sensible + steam boiling energy (kWh/m³), heater spacing & sparge O₂ transfer',
+              icon: <Sigma className="w-3.5 h-3.5 text-[#9f1d35]" />,
+              run: () => onOpenGeochemGsr('thermal_as'),
+            },
+            {
+              id: 'geo-gsr',
+              category: 'Geochemistry & Sustainability',
+              label: 'Green & Sustainable Remediation (GSR) Carbon Footprint Engine',
+              detail: 'Eq. G.5 · ASTM E2893 Scope 1/2/3 tCO₂e, energy GJ & social cost of carbon across 5 remedies',
+              icon: <Globe2 className="w-3.5 h-3.5 text-[#0f766e]" />,
+              run: () => onOpenGeochemGsr('gsr'),
+            },
+            {
+              id: 'geo-ltmo',
+              category: 'Geochemistry & Sustainability',
+              label: 'Long-Term Monitoring Optimization (LTMO) Well & Frequency Engine',
+              detail: 'Eq. G.6 · Spatial kriging redundancy index, frequency stepping & 10-yr O&M savings',
+              icon: <GitBranch className="w-3.5 h-3.5 text-[#1d4e89]" />,
+              run: () => onOpenGeochemGsr('ltmo'),
+            },
+            {
+              id: 'geo-gradient',
+              category: 'Geochemistry & Sustainability',
+              label: 'Potentiometric Contour & Multi-Well Hydraulic Gradient Triangulator',
+              detail: 'Eq. G.7 · Exact planar OLS gradient i, flow azimuth bearing & equipotential contours',
+              icon: <Compass className="w-3.5 h-3.5 text-[#0f766e]" />,
+              run: () => onOpenGeochemGsr('gradient'),
+            },
+            {
+              id: 'geo-era',
+              category: 'Geochemistry & Sustainability',
+              label: 'Ecological Risk Assessment (ERA) SSD HC5 & Sediment EqP Studio',
+              detail: 'Eq. G.8 · Log-normal Species Sensitivity Distribution HC5, EqP porewater & avian HQ',
+              icon: <ShieldCheck className="w-3.5 h-3.5 text-[#8a5a00]" />,
+              run: () => onOpenGeochemGsr('era'),
+            },
+          ]
+        : []),
+      ...(onOpenFieldDeliverables
+        ? [
+            {
+              id: 'deliv-well-log',
+              category: 'Field Deliverables',
+              label: 'USCS Borehole & Monitoring Well Construction Log Generator',
+              detail: 'Editable lithology, PID curve, SPT N & annular seal diagram with SVG/PNG/PDF export',
+              icon: <Layers className="w-3.5 h-3.5 text-[#8a5a00]" />,
+              run: () => onOpenFieldDeliverables('borehole_log'),
+            },
+            {
+              id: 'deliv-hydrograph',
+              category: 'Field Deliverables',
+              label: 'Multi-Well Concentration & Hydrograph Time-Series Overlay',
+              detail: '6-well dual-axis overlay with rainfall correlation, Sen slope & first-order half-life',
+              icon: <TrendingDown className="w-3.5 h-3.5 text-[#1d4e89]" />,
+              run: () => onOpenFieldDeliverables('hydrograph'),
+            },
+            {
+              id: 'deliv-calc-brief',
+              category: 'Field Deliverables',
+              label: 'Formal PE/CPSS Engineering Calculation Package PDF Builder',
+              detail: 'Multi-page Calculation Brief PDF bundling equations, live coupled metrics & sign-off block',
+              icon: <FileCheck2 className="w-3.5 h-3.5 text-[#9f1d35]" />,
+              run: () => onOpenFieldDeliverables('calc_brief'),
+            },
+            {
+              id: 'deliv-batch-csv',
+              category: 'Field Deliverables',
+              label: 'Batch Drag-and-Drop Multi-File CSV Auto-Router',
+              detail: 'Drop multiple well-gauging, ion & time-series CSVs to auto-route with KPI diffing',
+              icon: <Upload className="w-3.5 h-3.5 text-[#0f766e]" />,
+              run: () => onOpenFieldDeliverables('batch_drop'),
+            },
+          ]
+        : []),
+      ...(onOpenRegulatoryQaStudio
+        ? [
+            {
+              id: 'qa-proucl',
+              category: 'Regulatory & QA/QC',
+              label: 'EPA ProUCL Censored 95% UCL & Background 95/95 UTL Studio',
+              detail: 'Eq. Q.1 · Kaplan–Meier, ROS Q-Q, Gamma/Chebyshev UCL & Mann–Whitney test',
+              icon: <Calculator className="w-3.5 h-3.5 text-[#0f766e]" />,
+              run: () => onOpenRegulatoryQaStudio('proucl'),
+            },
+            {
+              id: 'qa-parcc',
+              category: 'Regulatory & QA/QC',
+              label: 'Lab QA/QC PARCC Validator (Duplicates, Spikes, Blanks, Hold Times)',
+              detail: 'Eq. Q.2 · Automated EPA J/UJ/U/R flags, completeness % & CSV audit export',
+              icon: <CheckSquare className="w-3.5 h-3.5 text-[#1d4e89]" />,
+              run: () => onOpenRegulatoryQaStudio('parcc'),
+            },
+            {
+              id: 'qa-waste',
+              category: 'Regulatory & QA/QC',
+              label: 'Waste Classification & TCLP / ASLP Leachability Engine',
+              detail: 'Eq. Q.3 · General vs Restricted vs Hazardous SCC/TCLP rules & disposal costing',
+              icon: <Scale className="w-3.5 h-3.5 text-[#9f1d35]" />,
+              run: () => onOpenRegulatoryQaStudio('waste'),
+            },
+            {
+              id: 'qa-rap',
+              category: 'Regulatory & QA/QC',
+              label: 'Phase II ESA & Remediation Action Plan (RAP) Multi-Page PDF Builder',
+              detail: 'Deterministic statutory report assembler with live ProUCL, PARCC & BoQ KPIs',
+              icon: <FileCheck2 className="w-3.5 h-3.5 text-[#b91c1c]" />,
+              run: () => onOpenRegulatoryQaStudio('rap'),
+            },
+          ]
+        : []),
+      ...(onOpenVisualDesk
+        ? [
+            {
+              id: 'vis-csm',
+              category: 'Visual & Portfolio',
+              label: 'Interactive 2D Conceptual Site Model (CSM) Diagram Builder',
+              detail: 'Editable cross-section sources, buildings, wells, barriers & SVG/PNG export',
+              icon: <Layers className="w-3.5 h-3.5 text-[#1d4e89]" />,
+              run: () => onOpenVisualDesk('csm'),
+            },
+            {
+              id: 'vis-portfolio',
+              category: 'Visual & Portfolio',
+              label: 'Multi-Site Portfolio Risk Matrix & Capital Budget Allocator',
+              detail: 'Optimize funding across all sites under capital cap + Board Pack PDF export',
+              icon: <Globe2 className="w-3.5 h-3.5 text-[#0f766e]" />,
+              run: () => onOpenVisualDesk('portfolio'),
+            },
+            {
+              id: 'vis-chem',
+              category: 'Visual & Portfolio',
+              label: 'Chemical Properties Database & Hydrogeologic Unit Converter Desk',
+              detail: 'Eq. H.1 · 14-analyte Koc/Henry/Retardation R & bidirectional K/conc/flow units',
+              icon: <FlaskConical className="w-3.5 h-3.5 text-[#8a5a00]" />,
+              run: () => onOpenVisualDesk('chem_desk'),
+            },
+            {
+              id: 'vis-snapshots',
+              category: 'Visual & Portfolio',
+              label: 'Offline Versioned Project Snapshots & Side-by-Side Diff Archive',
+              detail: 'Save named workspace snapshots, diff metrics & export offline .zip archive',
+              icon: <Archive className="w-3.5 h-3.5 text-[#1d4e89]" />,
+              run: () => onOpenVisualDesk('snapshots'),
+            },
+          ]
+        : []),
       {
         id: 'mod-eco',
         category: 'Models',
@@ -213,6 +485,174 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
               detail: 'Johnson-Ettinger alpha, HQ/HI/ELCR & 5-technology weighted remediation selector',
               icon: <HeartPulse className="w-3.5 h-3.5 text-[#b91c1c]" />,
               run: onOpenHhraMcda,
+            },
+          ]
+        : []),
+      ...(onOpenPractitionerStudio
+        ? [
+            {
+              id: 'tool-edd-importer',
+              category: 'Practitioner Data & BoQ',
+              label: 'Open Universal Lab EDD Importer (AGS 4.0 / ESdat / EQuIS)',
+              detail: 'Auto-map lab CSV columns, parse </U/J flags, normalize units & push 95% UCLs to wells',
+              icon: <Upload className="w-3.5 h-3.5 text-[#1d4e89]" />,
+              run: () => onOpenPractitionerStudio('edd'),
+            },
+            {
+              id: 'tool-lithology-fence',
+              category: 'Practitioner Data & BoQ',
+              label: 'Open Multi-Well Lithology Log & Stratigraphic Fence Diagram',
+              detail: 'Edit USCS soil horizons, K values, PID & screens with exportable vector SVG/PNG fence',
+              icon: <Layers className="w-3.5 h-3.5 text-[#9a7332]" />,
+              run: () => onOpenPractitionerStudio('lithology'),
+            },
+            {
+              id: 'tool-screening-matrix',
+              category: 'Practitioner Data & BoQ',
+              label: 'Open Multi-Pathway Regulatory Screening Matrix (95% UCL)',
+              detail: 'Compare site mean/UCL/max against potable, eco, soil & vapor limits with CSV export',
+              icon: <ShieldCheck className="w-3.5 h-3.5 text-[#0f766e]" />,
+              run: () => onOpenPractitionerStudio('screening'),
+            },
+            {
+              id: 'tool-boq-estimator',
+              category: 'Practitioner Data & BoQ',
+              label: 'Open Remediation Bill of Quantities (BoQ) Cost Estimator',
+              detail: 'Itemized drilling, lab, earthworks, plant & audit costs with contingency & PDF/CSV export',
+              icon: <FileSpreadsheet className="w-3.5 h-3.5 text-[#b91c1c]" />,
+              run: () => onOpenPractitionerStudio('boq'),
+            },
+          ]
+        : []),
+      ...(onOpenSubsurface3d
+        ? [
+            {
+              id: 'cmd-flow-2d',
+              category: 'Subsurface 3D & Flow',
+              label: '2D Finite-Difference Groundwater Flow & Plume Sandbox',
+              detail: 'Steady SOR head contours, placeable wells, low-K slurry wall & capture efficiency',
+              icon: <Layers className="w-3.5 h-3.5 text-[#1d4e89]" />,
+              run: () => onOpenSubsurface3d('flow_2d'),
+            },
+            {
+              id: 'cmd-block-3d',
+              category: 'Subsurface 3D & Flow',
+              label: 'Interactive 3D Subsurface Stratigraphy & Plume Block Explorer',
+              detail: 'Drag-to-orbit 3D USCS block, water table mesh, X/Y cutaway & SVG/300-DPI PNG',
+              icon: <Layers className="w-3.5 h-3.5 text-[#9f1d35]" />,
+              run: () => onOpenSubsurface3d('block_3d'),
+            },
+            {
+              id: 'cmd-voronoi-transect',
+              category: 'Subsurface 3D & Flow',
+              label: 'Voronoi Thiessen Mass Map & A–A′ Transect Digitizer',
+              detail: 'Click-to-slice cross-section concentration profile, Thiessen mass kg & LOO residuals',
+              icon: <Compass className="w-3.5 h-3.5 text-[#0f766e]" />,
+              run: () => onOpenSubsurface3d('voronoi_transect'),
+            },
+            {
+              id: 'cmd-dewatering',
+              category: 'Subsurface 3D & Flow',
+              label: 'Excavation Dewatering, Settlement & Earthworks Solver',
+              detail: 'Dupuit-Thiem inflow, Terzaghi 1D consolidation settlement, swell haulage & BoQ push',
+              icon: <Calculator className="w-3.5 h-3.5 text-[#9a7332]" />,
+              run: () => onOpenSubsurface3d('dewatering'),
+            },
+            {
+              id: 'cmd-landgem-ssd',
+              category: 'Subsurface 3D & Flow',
+              label: 'Landfill Gas (LandGEM), Barometric Pumping & SSD Blower',
+              detail: '40-yr LandGEM methane curve, %LEL risk trigger & sub-slab depressurization sizing',
+              icon: <FlaskConical className="w-3.5 h-3.5 text-[#b91c1c]" />,
+              run: () => onOpenSubsurface3d('landfill_gas'),
+            },
+            {
+              id: 'cmd-mass-flux-saff',
+              category: 'Subsurface 3D & Flow',
+              label: 'Transect Mass Flux Integrator & PFAS SAFF / SCWO Train',
+              detail: '80/20 high-K flux zone share, multi-stage foam fractionation & SCWO caustic balance',
+              icon: <FlaskConical className="w-3.5 h-3.5 text-[#0f766e]" />,
+              run: () => onOpenSubsurface3d('mass_flux_saff'),
+            },
+          ]
+        : []),
+      ...(onOpenExecutiveClosure
+        ? [
+            {
+              id: 'cmd-liability-e2137',
+              category: 'Executive Closure',
+              label: 'ASTM E2137 Monte Carlo Environmental Liability Reserve & ARO',
+              detail: '2,000-iteration P10/P50/P80/P90 reserve, ARO NPV discounting & ASC 410-30 adequacy',
+              icon: <FileSpreadsheet className="w-3.5 h-3.5 text-[#0f766e]" />,
+              run: () => onOpenExecutiveClosure('liability'),
+            },
+            {
+              id: 'cmd-gantt-bids',
+              category: 'Executive Closure',
+              label: 'Remediation Critical Path Gantt & 3-Bid Contractor Leveling',
+              detail: 'CPM schedule, permit-delay carrying cost & automated exclusion-plugged bid leveling',
+              icon: <History className="w-3.5 h-3.5 text-[#1d4e89]" />,
+              run: () => onOpenExecutiveClosure('gantt'),
+            },
+            {
+              id: 'cmd-visl-osha',
+              category: 'Executive Closure',
+              label: 'US EPA VISL Vapor Screening & OSHA Trench Worker Safety',
+              detail: 'Indoor air/sub-slab/GW VISL screening + trench breathing-zone PEL/LEL & PPE sizing',
+              icon: <ShieldCheck className="w-3.5 h-3.5 text-[#b91c1c]" />,
+              run: () => onOpenExecutiveClosure('visl'),
+            },
+            {
+              id: 'cmd-audit-tracker',
+              category: 'Executive Closure',
+              label: 'Agency Comment-Response & Closure Audit Matrix',
+              detail: 'Structured statutory comment log, technical responses, readiness % & CSV export',
+              icon: <CheckSquare className="w-3.5 h-3.5 text-[#0f766e]" />,
+              run: () => onOpenExecutiveClosure('audit_tracker'),
+            },
+            {
+              id: 'cmd-tradeoff-tornado',
+              category: 'Executive Closure',
+              label: 'Multi-Remedy Radar Trade-Off & NPV Tornado Sensitivity',
+              detail: '5-remedy spider comparison + ±25% one-way deterministic NPV tornado chart',
+              icon: <GitCompare className="w-3.5 h-3.5 text-[#6b21a8]" />,
+              run: () => onOpenExecutiveClosure('tradeoff'),
+            },
+            {
+              id: 'cmd-plate-composer',
+              category: 'Executive Closure',
+              label: 'Multi-Panel 300-DPI Publication Figure Composer',
+              detail: 'Compose 1×2 or 2×2 journal plates with (a)–(d) labels, scale bar & SVG/300-DPI PNG',
+              icon: <FileCode2 className="w-3.5 h-3.5 text-[#9f1d35]" />,
+              run: () => onOpenExecutiveClosure('plate_composer'),
+            },
+          ]
+        : []),
+      ...(onToggleWhatIfDock
+        ? [
+            {
+              id: 'tool-what-if-dock',
+              category: 'Preferences',
+              label: whatIfDockOpen
+                ? 'Close Live Global What-If Sensitivity Dock'
+                : 'Open Live Global What-If Sensitivity Dock',
+              detail: 'Adjust LOR, γ, rainfall & cutoff year from any tab with live Cost, CVaR & Arrival deltas',
+              icon: <SlidersHorizontal className="w-3.5 h-3.5 text-[#b91c1c]" />,
+              run: onToggleWhatIfDock,
+            },
+          ]
+        : []),
+      ...(onToggleFocusedMode
+        ? [
+            {
+              id: 'pref-focused-mode',
+              category: 'Preferences',
+              label: focusedMode
+                ? 'Exit Focused Consulting Mode (Show Full Workbench)'
+                : 'Enable Focused Consulting Mode (Calm Day-to-Day View)',
+              detail: 'Hide dense research chrome while retaining all consulting solvers and deliverables',
+              icon: <Focus className="w-3.5 h-3.5 text-[#0f766e]" />,
+              run: onToggleFocusedMode,
             },
           ]
         : []),
@@ -545,8 +985,109 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       run: () => onApplyPreset(p.id),
     }));
 
-    return [...tools, ...navs, ...presets];
+    const wellActions: CommandAction[] = (site?.wells ?? []).map((w) => ({
+      id: `well-${w.id}`,
+      category: 'Monitoring Wells',
+      label: `Well ${w.id} · ${w.label}`,
+      detail: `${w.aquiferUnit} · Depth ${w.depthM} m · Jump to Spatial SPDE & MNA diagnostics`,
+      icon: <MapPin className="w-3.5 h-3.5 text-[#0f766e]" />,
+      run: () => onSelectModule('spde'),
+    }));
+
+    const ruleActions: CommandAction[] = onSelectJurisdiction
+      ? allJurisdictions.map((j) => ({
+          id: `jur-${j.id}`,
+          category: 'Rule Graphs',
+          label: `Rule Graph: ${j.name} (${j.frameworkCode})`,
+          detail: `${j.region} · ${j.currency} · Notice: ${j.noticeInstrument} · Penalty ${j.statutoryPenaltyK}k`,
+          icon: <Scale className="w-3.5 h-3.5 text-[#1d4e89]" />,
+          run: () => onSelectJurisdiction(j.id),
+        }))
+      : [];
+
+    const formulaActions: CommandAction[] = [
+      {
+        id: 'eq-tobit',
+        category: 'Formulas & Equations',
+        label: 'Equation (A.1) · Tobit-CF Staggered Event-Study ATT',
+        detail: 'Left-censored (<LOR) control-function bias recovery · Jump to Model A',
+        icon: <Sigma className="w-3.5 h-3.5 text-[#9a7332]" />,
+        run: () => onSelectModule('econometrics'),
+      },
+      {
+        id: 'eq-cvar',
+        category: 'Formulas & Equations',
+        label: 'Equation (C.1) · Wasserstein DRO-CVaR Stockpile LP',
+        detail: 'Rockafellar–Uryasev 95% tail clawback reserve & EVSI · Jump to Model C',
+        icon: <Sigma className="w-3.5 h-3.5 text-[#9a7332]" />,
+        run: () => onSelectModule('cvar'),
+      },
+      {
+        id: 'eq-shapley',
+        category: 'Formulas & Equations',
+        label: 'Equation (D.1) · Exact 2⁴ Shapley-SPR Pathway Attribution',
+        detail: 'Causal Conceptual Site Model pathway marginals · Jump to Model D',
+        icon: <Sigma className="w-3.5 h-3.5 text-[#9a7332]" />,
+        run: () => onSelectModule('csm'),
+      },
+      {
+        id: 'eq-ade',
+        category: 'Formulas & Equations',
+        label: 'Equation (E.1) · Ogata–Banks Advection-Dispersion Breakthrough',
+        detail: '50-year receptor arrival & institutional survival S_I(t) · Jump to Model E',
+        icon: <Sigma className="w-3.5 h-3.5 text-[#9a7332]" />,
+        run: () => onSelectModule('twin'),
+      },
+      {
+        id: 'eq-theis',
+        category: 'Formulas & Equations',
+        label: 'Equation (R.1) · Theis Superposition & Capture Width W = Q/(Kbi)',
+        detail: 'Pump-and-treat stagnation envelope & drawdown · Jump to Remediation Design',
+        icon: <Sigma className="w-3.5 h-3.5 text-[#9a7332]" />,
+        run: () =>
+          onOpenRemediationDesign ? onOpenRemediationDesign('pt') : onSelectModule('remediation'),
+      },
+      {
+        id: 'eq-napl',
+        category: 'Formulas & Equations',
+        label: 'Equation (R.2) · ASTM E2856 NAPL Transmissivity T_n',
+        detail: 'Brooks–Corey relative permeability & ITRC 0.1 ft²/d endpoint · Jump to NAPL Designer',
+        icon: <Sigma className="w-3.5 h-3.5 text-[#9a7332]" />,
+        run: () =>
+          onOpenRemediationDesign ? onOpenRemediationDesign('napl') : onSelectModule('remediation'),
+      },
+      {
+        id: 'eq-mann-kendall',
+        category: 'Formulas & Equations',
+        label: 'Equation (F.1) · Mann–Kendall S & Theil–Sen Half-Life t½',
+        detail: 'EPA OSWER 9200.4-17P MNA trend test · Jump to Field & Risk Hub',
+        icon: <Sigma className="w-3.5 h-3.5 text-[#9a7332]" />,
+        run: () => onSelectModule('field_risk'),
+      },
+    ];
+
+    const bookmarkActions: CommandAction[] = onRestoreBookmark
+      ? loadScenarioBookmarks().map((bm) => ({
+          id: `bm-${bm.id}`,
+          category: 'Saved Bookmarks',
+          label: `Bookmark: ${bm.name}`,
+          detail: `${bm.siteId} · ${bm.jurisdictionId} · ${bm.notes || 'Restore saved scenario state'}`,
+          icon: <Bookmark className="w-3.5 h-3.5 text-[#9a7332]" />,
+          run: () => onRestoreBookmark(bm),
+        }))
+      : [];
+
+    return [
+      ...tools,
+      ...navs,
+      ...bookmarkActions,
+      ...wellActions,
+      ...ruleActions,
+      ...formulaActions,
+      ...presets,
+    ];
   }, [
+    open,
     theme,
     personaMode,
     cascadeCoupled,
@@ -558,6 +1099,9 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     onOpenStressLab,
     onOpenCustomData,
     onOpenOutputPublish,
+    onOpenMatrixStudio,
+    onOpenWizard,
+    onOpenLabQa,
     onOpenTimeline,
     onOpenSplitCompare,
     onOpenExportHub,
@@ -569,6 +1113,16 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     onOpenBookmarks,
     onDownloadFullAuditZip,
     onOpenReviewLog,
+    onOpenRemediationDesign,
+    onOpenPractitionerStudio,
+    whatIfDockOpen,
+    onToggleWhatIfDock,
+    focusedMode,
+    onToggleFocusedMode,
+    site,
+    allJurisdictions,
+    onSelectJurisdiction,
+    onRestoreBookmark,
     isClientBriefing,
     onToggleClientBriefing,
     fieldMode,
@@ -577,6 +1131,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     onOpenQuickCalc,
     onOpenWalkthrough,
     onOpenVerification,
+    onOpenParity,
     onDownloadOverleafZip,
   ]);
 

@@ -1158,6 +1158,10 @@ export default function App() {
     } else {
       root.classList.remove('dark');
     }
+    const themeMeta = document.getElementById('telluris-theme-color');
+    if (themeMeta) {
+      themeMeta.setAttribute('content', theme === 'dark' ? '#141414' : '#f4f1ea');
+    }
     try {
       window.localStorage.setItem('telluris_theme', theme);
     } catch {

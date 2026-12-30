@@ -13,7 +13,7 @@ test.describe('Telluris CLM Workbench E2E & Visual Regression', () => {
     for (const label of [
       'Home',
       'Field & Risk',
-      'Subsurface 3D',
+      /Subsurface/,
       'Remediation',
       'Frontier',
     ]) {
@@ -39,7 +39,7 @@ test.describe('Telluris CLM Workbench E2E & Visual Regression', () => {
     await page.getByRole('button', { name: /Nexus v2 · Decision Studio/ }).first().click();
     await expect(page.getByText('Live Data & WQP')).toBeVisible();
 
-    await page.getByRole('button', { name: 'Subsurface 3D' }).first().click();
+    await page.getByRole('button', { name: /Subsurface/ }).first().click();
     await page.getByRole('button', { name: /Natural Earth Global Atlas/ }).first().click();
     await expect(page.locator('main svg:visible').first()).toBeVisible();
 

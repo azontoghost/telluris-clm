@@ -175,7 +175,7 @@ export function computeLifecycleCarbonLedger(
  * 3. 30-Year Financial NPV & Scope 1-3 Carbon Ledger
  * 4. 50-Year Digital Twin Breakthrough Trajectory (optional)
  */
-export function downloadConsultingExcelWorkbook(params: {
+export interface ConsultingExcelParams {
   site: BenchmarkSite;
   jurisdiction: RegulatoryRuleGraph;
   receipt: string;
@@ -184,7 +184,12 @@ export function downloadConsultingExcelWorkbook(params: {
   twin?: DigitalTwinResult;
   firmName?: string;
   projectRef?: string;
-}): void {
+}
+
+export function buildConsultingExcelXml(params: ConsultingExcelParams): {
+  xml: string;
+  filename: string;
+} {
   const { site, jurisdiction, receipt, cvar, ledger, twin, firmName, projectRef } = params;
   const cur = jurisdiction.currency;
 
@@ -286,11 +291,16 @@ export function downloadConsultingExcelWorkbook(params: {
   }
 
   const xml = buildMultiSheetExcelXml(sheets);
+  return { xml, filename: `${site.code}_Telluris_Financial_MassBalance.xls` };
+}
+
+export function downloadConsultingExcelWorkbook(params: ConsultingExcelParams): void {
+  const { xml, filename } = buildConsultingExcelXml(params);
   const blob = new Blob([xml], { type: 'application/vnd.ms-excel;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `${site.code}_Telluris_Financial_MassBalance.xls`;
+  a.download = filename;
   a.click();
   URL.revokeObjectURL(url);
 }

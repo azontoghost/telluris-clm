@@ -13,6 +13,11 @@ import {
 } from '../utils/auditBriefGenerator';
 import { solveCvarReuse } from '../models/cvarReuse';
 import { getSiteApprovalSummary } from '../utils/moduleReviewStore';
+import {
+  CLOSURE_PLAYBOOKS,
+  getPlaybookCompletion,
+  loadPlaybookProgress,
+} from '../utils/workspaceWorkflowStore';
 import { FormulaInspectorCard } from './FormulaInspectorCard';
 import type { ActiveModuleId } from '../utils/reproducibility';
 import {
@@ -42,6 +47,7 @@ import {
   ShieldCheck,
   TrendingDown,
   Wand2,
+  Wrench,
 } from 'lucide-react';
 
 interface CommandHomeDashboardProps {
@@ -65,6 +71,10 @@ interface CommandHomeDashboardProps {
   onOpenHhraMcda?: () => void;
   onOpenFieldOps?: () => void;
   onOpenReviewLog?: () => void;
+  onOpenToolsDrawer?: () => void;
+  onOpenFieldRisk?: () => void;
+  onOpenPlaybooks?: () => void;
+  playbookVersion?: number;
 }
 
 type HomeSectionId = 'alerts' | 'brief_budget' | 'scorecard' | 'workflows';
@@ -161,16 +171,14 @@ export const CommandHomeDashboard: React.FC<CommandHomeDashboardProps> = React.m
     onNavigateModule,
     onSelectSiteAndModule,
     onOpenWizard,
-    onOpenLabQa,
     onOpenOutputPdf,
-    onToggleDiffBar,
     onOpenMatrixStudio,
-    onOpenTimeline,
-    onOpenSplitCompare,
     onOpenExportHub,
-    onOpenHhraMcda,
-    onOpenFieldOps,
     onOpenReviewLog,
+    onOpenToolsDrawer,
+    onOpenFieldRisk,
+    onOpenPlaybooks,
+    playbookVersion = 0,
   }) => {
     const [layoutConfig, setLayoutConfig] = useState<HomeLayoutConfig>(() => loadHomeLayout());
     const [customizeLayout, setCustomizeLayout] = useState(false);
@@ -202,6 +210,11 @@ export const CommandHomeDashboard: React.FC<CommandHomeDashboardProps> = React.m
     }, [layoutConfig]);
 
     const approvalSummary = useMemo(() => getSiteApprovalSummary(site.id), [site.id]);
+    const activePlaybook = CLOSURE_PLAYBOOKS[0];
+    const playbookStats = useMemo(() => {
+      const progress = loadPlaybookProgress(site.id);
+      return getPlaybookCompletion(activePlaybook, progress);
+    }, [site.id, activePlaybook, playbookVersion]);
 
     const summary = useMemo(
       () =>
@@ -1027,100 +1040,96 @@ export const CommandHomeDashboard: React.FC<CommandHomeDashboardProps> = React.m
               </div>
             </div>
 
-            {/* Quick-Launch Action Row */}
+            {/* Streamlined Quick-Launch Action Row (4 High-Signal Actions + More Tools) */}
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={onOpenWizard}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#b91c1c] hover:bg-[#991b1b] rounded-md whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#b91c1c] hover:bg-[#991b1b] rounded-md whitespace-nowrap shrink-0"
               >
                 <Wand2 className="w-3.5 h-3.5" />
                 Decision Wizard
               </button>
-              {onOpenHhraMcda && (
+              <button
+                type="button"
+                onClick={() => (onOpenFieldRisk ? onOpenFieldRisk() : onNavigateModule('field_risk'))}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#faf7f1] dark:bg-[#202020] border border-[#cfc8bc] dark:border-[#323232] hover:border-[#0f766e] rounded-md whitespace-nowrap shrink-0"
+              >
+                <TrendingDown className="w-3.5 h-3.5 text-[#0f766e] dark:text-[#34d399]" />
+                Field &amp; Risk Hub
+              </button>
+              {onOpenPlaybooks && (
                 <button
                   type="button"
-                  onClick={onOpenHhraMcda}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#faf7f1] dark:bg-[#202020] border border-[#cfc8bc] dark:border-[#323232] hover:border-[#b91c1c] rounded-md whitespace-nowrap"
+                  onClick={onOpenPlaybooks}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#faf7f1] dark:bg-[#202020] border border-[#cfc8bc] dark:border-[#323232] hover:border-[#1d4e89] rounded-md whitespace-nowrap shrink-0"
                 >
-                  <HeartPulse className="w-3.5 h-3.5 text-[#b91c1c] dark:text-[#f87171]" />
-                  HHRA &amp; MCDA
-                </button>
-              )}
-              {onOpenFieldOps && (
-                <button
-                  type="button"
-                  onClick={onOpenFieldOps}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#faf7f1] dark:bg-[#202020] border border-[#cfc8bc] dark:border-[#323232] hover:border-[#0f766e] rounded-md whitespace-nowrap"
-                >
-                  <ClipboardList className="w-3.5 h-3.5 text-[#0f766e] dark:text-[#34d399]" />
-                  CoC Planner
-                </button>
-              )}
-              {onOpenReviewLog && (
-                <button
-                  type="button"
-                  onClick={onOpenReviewLog}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#faf7f1] dark:bg-[#202020] border border-[#cfc8bc] dark:border-[#323232] hover:border-[#0f766e] rounded-md whitespace-nowrap"
-                >
-                  <CheckSquare className="w-3.5 h-3.5 text-[#0f766e] dark:text-[#34d399]" />
-                  Review Log ({approvalSummary.approvedCount}/{approvalSummary.totalModules})
+                  <Compass className="w-3.5 h-3.5 text-[#1d4e89] dark:text-[#60a5fa]" />
+                  Playbooks &amp; Bookmarks
                 </button>
               )}
               <button
                 type="button"
-                onClick={onOpenLabQa}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#faf7f1] dark:bg-[#202020] border border-[#cfc8bc] dark:border-[#323232] hover:border-[#1d4e89] rounded-md whitespace-nowrap"
+                onClick={onOpenExportHub ?? onOpenOutputPdf}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#faf7f1] dark:bg-[#202020] border border-[#cfc8bc] dark:border-[#323232] hover:border-[#0f766e] rounded-md whitespace-nowrap shrink-0"
               >
-                <FlaskConical className="w-3.5 h-3.5 text-[#1d4e89] dark:text-[#60a5fa]" />
-                Lab QA/QC
+                <FileSpreadsheet className="w-3.5 h-3.5 text-[#0f766e] dark:text-[#34d399]" />
+                Export Hub
               </button>
-              <button
-                type="button"
-                onClick={onToggleDiffBar}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#faf7f1] dark:bg-[#202020] border border-[#cfc8bc] dark:border-[#323232] hover:border-[#0f766e] rounded-md whitespace-nowrap"
-              >
-                <GitCompare className="w-3.5 h-3.5 text-[#0f766e] dark:text-[#34d399]" />
-                A/B Diff
-              </button>
-              <button
-                type="button"
-                onClick={onOpenOutputPdf}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#faf7f1] dark:bg-[#202020] border border-[#cfc8bc] dark:border-[#323232] hover:border-[#9a7332] rounded-md whitespace-nowrap"
-              >
-                <FileCheck2 className="w-3.5 h-3.5 text-[#9a7332]" />
-                Audit PDF
-              </button>
-              {onOpenTimeline && (
+              {onOpenToolsDrawer && (
                 <button
                   type="button"
-                  onClick={onOpenTimeline}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#faf7f1] dark:bg-[#202020] border border-[#cfc8bc] dark:border-[#323232] hover:border-[#7a1632] rounded-md whitespace-nowrap"
+                  onClick={onOpenToolsDrawer}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#524d46] dark:text-[#c7c1b8] bg-transparent border border-dashed border-[#bfb8ab] dark:border-[#3a3a3a] hover:border-[#18181b] dark:hover:border-[#e5e2dc] hover:text-[#18181b] dark:hover:text-white rounded-md whitespace-nowrap shrink-0"
                 >
-                  <History className="w-3.5 h-3.5 text-[#7a1632] dark:text-[#f87171]" />
-                  Timeline
+                  <Wrench className="w-3.5 h-3.5" />
+                  More Tools
                 </button>
               )}
-              {onOpenSplitCompare && (
-                <button
-                  type="button"
-                  onClick={onOpenSplitCompare}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#faf7f1] dark:bg-[#202020] border border-[#cfc8bc] dark:border-[#323232] hover:border-[#1d4e89] rounded-md whitespace-nowrap"
-                >
-                  <Columns2 className="w-3.5 h-3.5 text-[#1d4e89] dark:text-[#60a5fa]" />
-                  Compare
-                </button>
-              )}
-              {onOpenExportHub && (
-                <button
-                  type="button"
-                  onClick={onOpenExportHub}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#faf7f1] dark:bg-[#202020] border border-[#cfc8bc] dark:border-[#323232] hover:border-[#0f766e] rounded-md whitespace-nowrap"
-                >
-                  <FileSpreadsheet className="w-3.5 h-3.5 text-[#0f766e] dark:text-[#34d399]" />
-                  Export Hub
-                </button>
-              )}
+            </div>
+
+            {/* Active Site Closure Playbook & Sign-Off Progress Strip */}
+            <div className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 rounded-md border border-[#d6d0c4] dark:border-[#2a2a2a] bg-[#faf8f4] dark:bg-[#1a1a1a]">
+              <div className="flex flex-wrap items-center gap-3 min-w-0 flex-1">
+                <span className="text-[11px] font-mono uppercase tracking-wider text-[#645f57] dark:text-[#9c968d] shrink-0">
+                  Closure Playbook
+                </span>
+                <span className="text-xs font-semibold text-[#18181b] dark:text-[#f3f1ec] truncate">
+                  {activePlaybook.title}
+                </span>
+                <div className="flex items-center gap-2 min-w-[140px]">
+                  <div className="w-28 h-1.5 rounded-full bg-[#e2dcd2] dark:bg-[#2c2c2c] overflow-hidden">
+                    <div
+                      className="h-full bg-[#0f766e] dark:bg-[#34d399] transition-all"
+                      style={{ width: `${playbookStats.pct}%` }}
+                    />
+                  </div>
+                  <span className="text-[11px] font-mono tabular-nums text-[#524d46] dark:text-[#a8a298]">
+                    {playbookStats.completed}/{playbookStats.total} ({playbookStats.pct}%)
+                  </span>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {onOpenReviewLog && (
+                  <button
+                    type="button"
+                    onClick={onOpenReviewLog}
+                    className="inline-flex items-center gap-1 text-[11px] font-mono text-[#524d46] dark:text-[#a8a298] hover:text-[#0f766e] dark:hover:text-[#34d399] whitespace-nowrap"
+                  >
+                    <CheckSquare className="w-3 h-3" />
+                    Sign-Offs {approvalSummary.approvedCount}/{approvalSummary.totalModules}
+                  </button>
+                )}
+                {onOpenPlaybooks && (
+                  <button
+                    type="button"
+                    onClick={onOpenPlaybooks}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-[#0f766e] dark:text-[#34d399] border border-[#0f766e]/40 hover:border-[#0f766e] rounded whitespace-nowrap"
+                  >
+                    Continue Playbook <ArrowRight className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
             </div>
 
             {layoutConfig.hidden.length > 0 && (

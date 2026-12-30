@@ -26,9 +26,12 @@ const loadFrontier = () =>
   import('./components/FrontierLabModule').then((m) => ({ default: m.FrontierLabModule }));
 const loadNexus = () =>
   import('./components/NexusStudioModule').then((m) => ({ default: m.NexusStudioModule }));
+const loadFieldRisk = () =>
+  import('./components/FieldRiskHubModule').then((m) => ({ default: m.FieldRiskHubModule }));
 
 const MODULE_PREFETCHERS: Record<string, () => Promise<unknown>> = {
   home: loadHome,
+  field_risk: loadFieldRisk,
   econometrics: loadEconometrics,
   spde: loadSpde,
   cvar: loadCvar,
@@ -40,6 +43,7 @@ const MODULE_PREFETCHERS: Record<string, () => Promise<unknown>> = {
 };
 
 const CommandHomeDashboard = lazy(loadHome);
+const FieldRiskHubModule = lazy(loadFieldRisk);
 const EconometricsModule = lazy(loadEconometrics);
 const SpatialSpdeModule = lazy(loadSpde);
 const CvarReuseModule = lazy(loadCvar);
@@ -153,10 +157,23 @@ const ModuleReviewDrawer = lazy(() =>
     default: m.ModuleReviewDrawer,
   }))
 );
+const FieldBoreholePadModal = lazy(() =>
+  import('./components/FieldBoreholePadModal').then((m) => ({
+    default: m.FieldBoreholePadModal,
+  }))
+);
+const BookmarksAndPlaybooksDrawer = lazy(() =>
+  import('./components/BookmarksAndPlaybooksDrawer').then((m) => ({
+    default: m.BookmarksAndPlaybooksDrawer,
+  }))
+);
 
+import type { FieldRiskTab } from './components/FieldRiskHubModule';
 import type { FirmTemplate } from './components/MultiJurisdictionBatchModal';
 import type { InverseDesignResult } from './models/novelDecisionEngine';
 import type { DrawerTab } from './components/PipelineContractsDrawer';
+import { downloadFullAuditPackageZip } from './utils/deliverablePdfAndZip';
+import type { PlaybookActionTarget, ScenarioBookmark } from './utils/workspaceWorkflowStore';
 import {
   buildPortableRunBundle,
   downloadPortableRunBundle,
@@ -253,6 +270,7 @@ type PersonaMode = 'research' | 'executive';
 
 const NAV_ITEMS: { id: ActiveModuleId; label: string }[] = [
   { id: 'home', label: 'Home' },
+  { id: 'field_risk', label: 'Field & Risk' },
   { id: 'econometrics', label: 'Econometrics' },
   { id: 'spde', label: 'Spatial SPDE' },
   { id: 'cvar', label: 'Reuse CVaR' },
@@ -338,6 +356,7 @@ const NAV_PILLARS: {
 
 const VALID_MODULES: ActiveModuleId[] = [
   'home',
+  'field_risk',
   'econometrics',
   'spde',
   'cvar',
@@ -469,6 +488,12 @@ export default function App() {
   const [hhraMcdaOpen, setHhraMcdaOpen] = useState(false);
   const [fieldOpsOpen, setFieldOpsOpen] = useState(false);
   const [reviewLogOpen, setReviewLogOpen] = useState(false);
+  const [fieldRiskTab, setFieldRiskTab] = useState<FieldRiskTab>('mna');
+  const [fieldLogVersion, setFieldLogVersion] = useState(0);
+  const [playbookVersion, setPlaybookVersion] = useState(0);
+  const [fieldPadOpen, setFieldPadOpen] = useState(false);
+  const [bookmarksPlaybooksOpen, setBookmarksPlaybooksOpen] = useState(false);
+  const [bookmarksPlaybooksTab, setBookmarksPlaybooksTab] = useState<'playbooks' | 'bookmarks'>('playbooks');
   const [mobileOpenPillar, setMobileOpenPillar] = useState<PillarId | null>(null);
   const [clientCallouts, setClientCallouts] = useState<ClientCalloutPin[]>(() => {
     const stored = loadClientCallouts();
@@ -1208,6 +1233,108 @@ export default function App() {
     showToast(`Exported deterministic bundle (${bundle.receipt.slice(0, 18)}…)`);
   }, [activeModule, siteId, jurisdictionId, presetId, cascadeState, customSites, customJurisdictions, showToast]);
 
+  const openFieldRisk = useCallback(
+    (tab: FieldRiskTab = 'mna') => {
+      setFieldRiskTab(tab);
+      navigateModule('field_risk');
+    },
+    [navigateModule]
+  );
+
+  const handleDownloadFullAuditZip = useCallback(async () => {
+    const snap = activeSnapshot ?? computeActiveSnapshot();
+    const branding = loadFirmBranding(coupledSite.code);
+    const portableBundle = buildPortableRunBundle({
+      module: activeModule,
+      siteId,
+      jurisdictionId,
+      presetId,
+      cascadeState,
+      customSites,
+      customJurisdictions,
+    });
+    const zipName = await downloadFullAuditPackageZip({
+      site: coupledSite,
+      jurisdiction,
+      receipt: runReceipt,
+      firmName: branding.firmName,
+      projectRef: branding.projectRef,
+      reviewerName: branding.reviewerName,
+      accreditationId: branding.accreditationId,
+      brandAccent: branding.brandAccent,
+      cascadeState,
+      cvar: snap.cvar,
+      twin: snap.twin,
+      evsi: snap.evsi,
+      metrics: snap.metrics,
+      snapshotJson: JSON.stringify(portableBundle, null, 2),
+    });
+    showToast(`Downloaded Full Statutory Audit Bundle (${zipName})`);
+  }, [
+    activeSnapshot,
+    computeActiveSnapshot,
+    coupledSite,
+    jurisdiction,
+    runReceipt,
+    activeModule,
+    siteId,
+    jurisdictionId,
+    presetId,
+    cascadeState,
+    customSites,
+    customJurisdictions,
+    showToast,
+  ]);
+
+  const handleRestoreBookmark = useCallback(
+    (bm: ScenarioBookmark) => {
+      setVisitedModules((v) => (v[bm.activeModule] ? v : { ...v, [bm.activeModule]: true }));
+      setSiteId(bm.siteId);
+      setJurisdictionId(bm.jurisdictionId);
+      setActiveModule(bm.activeModule);
+      setCascadeState((prev) => ({ ...prev, coupled: bm.coupledCascade }));
+      setInverseOverrides({ ...bm.controls });
+      setPresetRevision((r) => r + 1);
+      setBookmarksPlaybooksOpen(false);
+      showToast(`Restored scenario bookmark "${bm.name}"`);
+    },
+    [showToast]
+  );
+
+  const handleExecutePlaybookTarget = useCallback(
+    (target: PlaybookActionTarget) => {
+      setBookmarksPlaybooksOpen(false);
+      if (target.kind === 'module') {
+        navigateModule(target.moduleId);
+        return;
+      }
+      switch (target.studio) {
+        case 'wizard':
+          setWizardOpen(true);
+          break;
+        case 'field_ops':
+          setFieldOpsOpen(true);
+          break;
+        case 'field_pad':
+          setFieldPadOpen(true);
+          break;
+        case 'finance':
+          openFieldRisk('gantt');
+          break;
+        case 'publish':
+          setOutputModalOpen(true);
+          break;
+        case 'export_hub':
+          setExportHubOpen(true);
+          break;
+        case 'review':
+          setReviewLogOpen(true);
+          break;
+      }
+    },
+    [navigateModule, openFieldRisk]
+  );
+
   const handleImportFileText = useCallback(
     (rawText: string, filename: string) => {
       const lower = filename.toLowerCase();
@@ -1431,6 +1558,24 @@ export default function App() {
               Home
             </button>
 
+            <button
+              type="button"
+              aria-current={displayedModule === 'field_risk' ? 'page' : undefined}
+              onMouseEnter={() => prefetchModule('field_risk')}
+              onFocus={() => prefetchModule('field_risk')}
+              onClick={() => {
+                openFieldRisk(fieldRiskTab);
+                setOpenPillar(null);
+              }}
+              className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap shrink-0 ${
+                displayedModule === 'field_risk'
+                  ? 'bg-[#b91c1c] text-white shadow-xs'
+                  : 'text-[#524d46] dark:text-[#a8a298] hover:text-[#18181b] dark:hover:text-white hover:bg-[#e8e3dc] dark:hover:bg-[#222222]'
+              }`}
+            >
+              Field &amp; Risk
+            </button>
+
             {NAV_PILLARS.map((pillar) => {
               const activeChild = pillar.items.find((i) => i.id === displayedModule);
               const isOpen = openPillar === pillar.id;
@@ -1564,6 +1709,21 @@ export default function App() {
               }`}
             >
               Home
+            </button>
+            <button
+              type="button"
+              aria-current={displayedModule === 'field_risk' ? 'page' : undefined}
+              onClick={() => {
+                openFieldRisk(fieldRiskTab);
+                setMobileOpenPillar(null);
+              }}
+              className={`min-h-[44px] px-3.5 py-2 text-xs font-semibold rounded-md whitespace-nowrap shrink-0 ${
+                displayedModule === 'field_risk'
+                  ? 'bg-[#b91c1c] text-white'
+                  : 'text-[#524d46] dark:text-[#a8a298] hover:bg-[#e8e3dc] dark:hover:bg-[#222222]'
+              }`}
+            >
+              Field &amp; Risk
             </button>
             {NAV_PILLARS.map((pillar) => {
               const hasActive = pillar.items.some((i) => i.id === displayedModule);
@@ -2185,6 +2345,27 @@ export default function App() {
               onOpenHhraMcda={() => setHhraMcdaOpen(true)}
               onOpenFieldOps={() => setFieldOpsOpen(true)}
               onOpenReviewLog={() => setReviewLogOpen(true)}
+              onOpenToolsDrawer={() => setToolsOpen(true)}
+              onOpenFieldRisk={() => openFieldRisk('mna')}
+              onOpenPlaybooks={() => {
+                setBookmarksPlaybooksTab('playbooks');
+                setBookmarksPlaybooksOpen(true);
+              }}
+              playbookVersion={playbookVersion}
+            />
+          </KeepAliveSlot>
+        )}
+
+        {visitedModules.field_risk && (
+          <KeepAliveSlot active={activeModule === 'field_risk'}>
+            <FieldRiskHubModule
+              site={deferredCoupledSite}
+              jurisdiction={deferredJurisdiction}
+              baseDirectCost={liveDeltaMetrics.directCost}
+              initialTab={fieldRiskTab}
+              fieldLogVersion={fieldLogVersion}
+              onOpenFieldPad={() => setFieldPadOpen(true)}
+              onOpenFieldOps={() => setFieldOpsOpen(true)}
             />
           </KeepAliveSlot>
         )}
@@ -2211,6 +2392,8 @@ export default function App() {
               receipt={runReceipt}
               personaMode={personaMode}
               onCascadeUpdate={handleSpdeCascade}
+              onOpenFieldRisk={openFieldRisk}
+              onOpenFieldPad={() => setFieldPadOpen(true)}
             />
           </KeepAliveSlot>
         )}
@@ -2224,6 +2407,7 @@ export default function App() {
               receipt={runReceipt}
               personaMode={personaMode}
               onCascadeUpdate={handleCvarCascade}
+              onOpenFieldRisk={openFieldRisk}
             />
           </KeepAliveSlot>
         )}
@@ -2250,6 +2434,7 @@ export default function App() {
               receipt={runReceipt}
               personaMode={personaMode}
               cascadeLinks={cascadeLinks}
+              onOpenFieldRisk={openFieldRisk}
             />
           </KeepAliveSlot>
         )}
@@ -2509,6 +2694,7 @@ export default function App() {
             twin={activeSnapshot.twin}
             onOpenAuditPdfModal={() => setOutputModalOpen(true)}
             onDownloadOverleafZip={handleQuickOverleafZip}
+            onDownloadFullAuditZip={handleDownloadFullAuditZip}
             onExportTellurisBundle={handleExportPortableBundle}
             onCopyBrandedPermalink={handleCopyBrandedPermalink}
             onEnterClientBriefing={() => {
@@ -2533,6 +2719,19 @@ export default function App() {
             isClientBriefing={isReadOnlyView}
             showDiffBar={showDiffBar}
             isSignedIn={Boolean(authUser)}
+            onOpenFieldRisk={() => openFieldRisk('mna')}
+            onOpenFieldPad={() => setFieldPadOpen(true)}
+            onOpenPlaybooks={() => {
+              setBookmarksPlaybooksTab('playbooks');
+              setBookmarksPlaybooksOpen(true);
+            }}
+            onOpenBookmarks={() => {
+              setBookmarksPlaybooksTab('bookmarks');
+              setBookmarksPlaybooksOpen(true);
+            }}
+            onDownloadFullAuditZip={() => {
+              void handleDownloadFullAuditZip();
+            }}
             onOpenHhraMcda={() => setHhraMcdaOpen(true)}
             onOpenFieldOps={() => setFieldOpsOpen(true)}
             onOpenReviewLog={() => setReviewLogOpen(true)}
@@ -2586,6 +2785,47 @@ export default function App() {
         </Suspense>
       )}
 
+      {fieldPadOpen && (
+        <Suspense fallback={null}>
+          <FieldBoreholePadModal
+            open={fieldPadOpen}
+            onClose={() => setFieldPadOpen(false)}
+            site={coupledSite}
+            jurisdiction={jurisdiction}
+            onLogsUpdated={() => setFieldLogVersion((v) => v + 1)}
+          />
+        </Suspense>
+      )}
+
+      {bookmarksPlaybooksOpen && (
+        <Suspense fallback={null}>
+          <BookmarksAndPlaybooksDrawer
+            open={bookmarksPlaybooksOpen}
+            initialTab={bookmarksPlaybooksTab}
+            onClose={() => setBookmarksPlaybooksOpen(false)}
+            site={coupledSite}
+            jurisdiction={jurisdiction}
+            activeModule={activeModule}
+            coupledCascade={cascadeState.coupled}
+            currentControls={{
+              censoringFraction: effectivePresetOverrides.censoringFraction ?? 0.42,
+              selectionBiasRho: effectivePresetOverrides.selectionBiasRho ?? 0.55,
+              riskAversionGamma: effectivePresetOverrides.riskAversionGamma ?? 0.6,
+              lorMultiplier: effectivePresetOverrides.lorMultiplier ?? 1.0,
+              wassersteinRadius: effectivePresetOverrides.wassersteinRadius ?? 0.0,
+              rainfallDeltaPct: effectivePresetOverrides.rainfallDeltaPct ?? 0.2,
+              remediationCutoffYr: effectivePresetOverrides.remediationCutoffYr ?? 15,
+              controlDecayHazard: effectivePresetOverrides.controlDecayHazard ?? 0.022,
+              perchedWaterRise: effectivePresetOverrides.perchedWaterRise ?? true,
+              capIntegrityDecay: effectivePresetOverrides.capIntegrityDecay ?? false,
+            }}
+            onRestoreBookmark={handleRestoreBookmark}
+            onExecutePlaybookTarget={handleExecutePlaybookTarget}
+            onProgressChanged={() => setPlaybookVersion((v) => v + 1)}
+          />
+        </Suspense>
+      )}
+
       {reviewLogOpen && (
         <Suspense fallback={null}>
           <ModuleReviewDrawer
@@ -2626,6 +2866,18 @@ export default function App() {
             onOpenShortcuts={() => setShortcutsOpen(true)}
             onOpenHhraMcda={() => setHhraMcdaOpen(true)}
             onOpenFieldOps={() => setFieldOpsOpen(true)}
+            onOpenFieldPad={() => setFieldPadOpen(true)}
+            onOpenPlaybooks={() => {
+              setBookmarksPlaybooksTab('playbooks');
+              setBookmarksPlaybooksOpen(true);
+            }}
+            onOpenBookmarks={() => {
+              setBookmarksPlaybooksTab('bookmarks');
+              setBookmarksPlaybooksOpen(true);
+            }}
+            onDownloadFullAuditZip={() => {
+              void handleDownloadFullAuditZip();
+            }}
             onOpenReviewLog={() => setReviewLogOpen(true)}
             isClientBriefing={isReadOnlyView}
             onToggleClientBriefing={() => {

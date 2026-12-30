@@ -3,6 +3,7 @@ import { BenchmarkSite, RegulatoryRuleGraph } from '../data/benchmarks';
 import { CsmEventState, CsmNode, runCausalCsm } from '../models/causalCsm';
 import { MathEquation } from './MathEquation';
 import { EditorialFigure, PUB_COLORS } from './EditorialFigure';
+import { FormulaInspectorCard } from './FormulaInspectorCard';
 import { Plus, RotateCcw, Trash2 } from 'lucide-react';
 
 interface CausalCsmModuleProps {
@@ -313,70 +314,68 @@ export const CausalCsmModule: React.FC<CausalCsmModuleProps> = React.memo(({
             />
           )}
 
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-6 pt-1">
-            <div>
-              <div className="text-xs text-[#645f57] dark:text-[#9c968d]">Composite Receptor Risk</div>
-              <div className="mt-1 flex items-baseline">
-                <span
-                  className={`text-2xl font-mono font-semibold tabular-nums ${
-                    result.compositeReceptorRisk > 0.5
-                      ? 'text-[#9f1d35] dark:text-[#f87171]'
-                      : result.compositeReceptorRisk > 0.3
-                      ? 'text-[#b07d2b] dark:text-[#fbbf24]'
-                      : 'text-[#0f766e] dark:text-[#34d399]'
-                  }`}
-                >
-                  {(result.compositeReceptorRisk * 100).toFixed(1)}%
-                </span>
-              </div>
-              <div className="text-xs text-[#645f57] dark:text-[#9c968d] mt-1">Weighted across R1–R3</div>
-            </div>
-
-            <div>
-              <div className="text-xs text-[#645f57] dark:text-[#9c968d]">Top Shapley-SPR Driver</div>
-              <div className="mt-1 text-sm font-semibold text-[#18181b] dark:text-[#f3f1ec] leading-snug">
-                {result.shapleyAttributions[0].pathwayLabel}
-              </div>
-              <div className="text-xs font-mono text-[#b91c1c] dark:text-[#f87171] mt-1">
-                {result.shapleyAttributions[0].shapleySharePct.toFixed(1)}% attributed share
-              </div>
-            </div>
-
-            <div>
-              <div className="text-xs text-[#645f57] dark:text-[#9c968d]">Dormancy Alerts</div>
-              <div className="mt-1 flex items-baseline">
-                <span
-                  className={`text-2xl font-mono font-semibold tabular-nums ${
-                    result.dormancyAlerts.length > 0
-                      ? 'text-[#9f1d35] dark:text-[#f87171]'
-                      : 'text-[#0f766e] dark:text-[#34d399]'
-                  }`}
-                >
-                  {result.dormancyAlerts.length}
-                </span>
-                <span className="text-xs font-mono text-[#716b63] dark:text-[#8c867e] ml-1.5">
-                  triggered
-                </span>
-              </div>
-              <div className="text-xs text-[#645f57] dark:text-[#9c968d] mt-1">
-                {result.dormancyAlerts.length > 0 ? '✖ Linkage state shift' : '● No newly active paths'}
-              </div>
-            </div>
-
-            <div>
-              <div className="text-xs text-[#645f57] dark:text-[#9c968d]">Active / Complete Edges</div>
-              <div className="mt-1 flex items-baseline">
-                <span className="text-2xl font-mono font-semibold tabular-nums text-[#18181b] dark:text-[#f3f1ec]">
-                  {result.activeCompleteLinkages}
-                </span>
-                <span className="text-xs font-mono text-[#716b63] dark:text-[#8c867e] ml-1.5">
-                  / {result.edges.length} edges
-                </span>
-              </div>
-              <div className="text-xs text-[#645f57] dark:text-[#9c968d] mt-1">
-                Updated at R{String(events.samplingRound).padStart(2, '0')}
-              </div>
-            </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
+            <FormulaInspectorCard
+              label="Composite Receptor Risk"
+              value={`${(result.compositeReceptorRisk * 100).toFixed(1)}%`}
+              sublabel="Weighted across R1–R3 receptors"
+              valueClassName={
+                result.compositeReceptorRisk > 0.5
+                  ? 'text-[#9f1d35] dark:text-[#f87171]'
+                  : result.compositeReceptorRisk > 0.3
+                  ? 'text-[#b07d2b] dark:text-[#fbbf24]'
+                  : 'text-[#0f766e] dark:text-[#34d399]'
+              }
+              formulaExpr="R_comp = Σ_{r∈{R1,R2,R3}} w_r · P(Expose_r | do(I))"
+              inputs={[
+                { symbol: 'Round', label: 'Sampling Round', value: `R${String(events.samplingRound).padStart(2, '0')}` },
+                { symbol: 'Perched', label: 'Water Rise', value: events.perchedWaterRise ? 'Active' : 'Off' },
+              ]}
+              sensitivityDriver="Active preferential pathway linkages"
+              sourceModel="Model D · Causal CSM"
+            />
+            <FormulaInspectorCard
+              label="Top Shapley-SPR Driver"
+              value={`${result.shapleyAttributions[0].shapleySharePct.toFixed(1)}%`}
+              sublabel={result.shapleyAttributions[0].pathwayLabel}
+              valueClassName="text-[#b91c1c] dark:text-[#f87171]"
+              formulaExpr="φ_p = Σ_{C⊆P\\{p}} w(|C|) · [v(C∪{p}) − v(C)]"
+              inputs={[
+                { symbol: 'p*', label: 'Leading Path', value: result.shapleyAttributions[0].pathwayLabel.slice(0, 18) },
+                { symbol: 'Σφ', label: 'Efficiency Sum', value: '100.0%' },
+              ]}
+              sensitivityDriver="Exact 2⁴ cooperative game marginal risk"
+              sourceModel="Shapley-SPR"
+            />
+            <FormulaInspectorCard
+              label="Dormancy Alerts"
+              value={`${result.dormancyAlerts.length} triggered`}
+              sublabel={result.dormancyAlerts.length > 0 ? '✖ Linkage state shift' : '● No newly active paths'}
+              valueClassName={
+                result.dormancyAlerts.length > 0
+                  ? 'text-[#9f1d35] dark:text-[#f87171]'
+                  : 'text-[#0f766e] dark:text-[#34d399]'
+              }
+              formulaExpr="Alert iff ΔP(Path_j) > 0.15 after event toggle"
+              inputs={[
+                { symbol: 'Cap', label: 'Integrity Decay', value: events.capIntegrityDecay ? 'Degraded' : 'Intact' },
+                { symbol: 'Trench', label: 'Utility Cut', value: events.utilityTrenchExcavation ? 'Open' : 'Closed' },
+              ]}
+              sensitivityDriver="Subsurface disturbance & cap breaches"
+              sourceModel="Dormancy Monitor"
+            />
+            <FormulaInspectorCard
+              label="Active / Complete Edges"
+              value={`${result.activeCompleteLinkages} / ${result.edges.length}`}
+              sublabel={`Updated at R${String(events.samplingRound).padStart(2, '0')}`}
+              formulaExpr="|E_active| = Σ_{e∈E} 1[P(e) >= τ_complete]"
+              inputs={[
+                { symbol: '|E|', label: 'Total DAG Edges', value: `${result.edges.length}` },
+                { symbol: 'Active', label: 'Complete Paths', value: `${result.activeCompleteLinkages}` },
+              ]}
+              sensitivityDriver="Source-Pathway-Receptor connectivity"
+              sourceModel="Causal DAG G"
+            />
           </div>
         </section>
 

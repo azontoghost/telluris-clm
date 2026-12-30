@@ -15,6 +15,8 @@ import {
   buildWellHydrographAndLog,
   optimizeLtmWellNetwork,
 } from '../models/ltmOptimizerAndHydrograph';
+import { computeMannKendallMna } from '../models/mnaRedoxEraGantt';
+import { getLatestFieldConcOverrides } from '../utils/workspaceWorkflowStore';
 import { Crosshair, Download, Globe2, Grid, Layers, MapPinPlus, Pause, Play, RotateCcw, Shield, SlidersHorizontal, Trash2, Upload, X } from 'lucide-react';
 
 interface SpatialSpdeModuleProps {
@@ -28,6 +30,8 @@ interface SpatialSpdeModuleProps {
     prbAreaReductionShare: number;
     customBoreCount: number;
   }) => void;
+  onOpenFieldRisk?: (tab: 'mna' | 'redox' | 'era' | 'gantt') => void;
+  onOpenFieldPad?: () => void;
 }
 
 /**
@@ -93,6 +97,8 @@ export const SpatialSpdeModule: React.FC<SpatialSpdeModuleProps> = React.memo(({
   receipt,
   personaMode = 'research',
   onCascadeUpdate,
+  onOpenFieldRisk,
+  onOpenFieldPad,
 }) => {
   const defaultParams: SpdeParams = useMemo(
     () => ({
@@ -2039,6 +2045,51 @@ export const SpatialSpdeModule: React.FC<SpatialSpdeModuleProps> = React.memo(({
             </table>
           </div>
         </section>
+
+        {/* Embedded MNA Mann-Kendall Trend & Field Logging Summary */}
+        {(() => {
+          const mnaSnap = computeMannKendallMna(
+            site,
+            jurisdiction,
+            getLatestFieldConcOverrides(site.id)
+          );
+          return (
+            <section className="p-4 rounded border border-[#cfc8bc] dark:border-[#2c2c2c] bg-[#faf8f4] dark:bg-[#161616] flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="font-mono text-[10px] uppercase tracking-wider text-[#0f766e] dark:text-[#2dd4bf] font-semibold">
+                  EPA OSWER 9200.4-17P MANN-KENDALL MNA ATTENUATION SCREENING
+                </div>
+                <div className="text-xs font-mono tabular-nums text-[#3f3a34] dark:text-[#d6d2c9] mt-0.5">
+                  Feasibility: <strong>{mnaSnap.mnaFeasibilityScore}/100</strong> ·{' '}
+                  <span className="text-[#0f766e] dark:text-[#2dd4bf]">{mnaSnap.decreasingCount} Decreasing</span> ·{' '}
+                  <span>{mnaSnap.stableCount} Stable</span> ·{' '}
+                  <span className="text-[#9f1d35] dark:text-[#fb7185]">{mnaSnap.increasingCount} Increasing</span> · Median t½:{' '}
+                  <strong>{mnaSnap.medianHalfLifeYr ? `${mnaSnap.medianHalfLifeYr.toFixed(1)} yr` : 'N/A'}</strong>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {onOpenFieldPad && (
+                  <button
+                    type="button"
+                    onClick={onOpenFieldPad}
+                    className="px-3 py-1.5 rounded text-xs font-semibold border border-[#0f766e] text-[#0f766e] dark:text-[#2dd4bf] hover:bg-[#0f766e]/10 transition-colors whitespace-nowrap"
+                  >
+                    Log Field Sonde Data
+                  </button>
+                )}
+                {onOpenFieldRisk && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenFieldRisk('mna')}
+                    className="px-3 py-1.5 rounded text-xs font-semibold bg-[#0f766e] hover:bg-[#115e59] text-white transition-colors whitespace-nowrap"
+                  >
+                    Open Full MNA &amp; Redox Hub →
+                  </button>
+                )}
+              </div>
+            </section>
+          );
+        })()}
       </div>
     </div>
   );

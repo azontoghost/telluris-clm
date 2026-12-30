@@ -3,7 +3,8 @@ import { BenchmarkSite, RegulatoryRuleGraph } from '../data/benchmarks';
 import { solveSpatialSpde } from '../models/spdeKriging';
 import { optimizeLtmWellNetwork } from '../models/ltmOptimizerAndHydrograph';
 import { loadFirmBranding } from '../utils/brandingStore';
-import { CalendarDays, Check, ClipboardCheck, Download, FlaskConical, Printer, X } from 'lucide-react';
+import { downloadCocPdf } from '../utils/deliverablePdfAndZip';
+import { CalendarDays, Check, ClipboardCheck, Download, FileDown, FlaskConical, X } from 'lucide-react';
 
 interface FieldOpsPlannerModalProps {
   open: boolean;
@@ -26,6 +27,7 @@ export const FieldOpsPlannerModal: React.FC<FieldOpsPlannerModalProps> = ({
   const [labName, setLabName] = useState<string>('ALS Environmental / NATA Accredited Lab');
   const [samplerName, setSamplerName] = useState<string>('Field Hydrogeologist');
   const [cocDownloaded, setCocDownloaded] = useState(false);
+  const [cocPdfDownloaded, setCocPdfDownloaded] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -121,6 +123,63 @@ export const FieldOpsPlannerModal: React.FC<FieldOpsPlannerModalProps> = ({
     window.setTimeout(() => setCocDownloaded(false), 2000);
   };
 
+  const handleDownloadCocPdf = () => {
+    const today = new Date().toISOString().slice(0, 10);
+    downloadCocPdf({
+      site,
+      jurisdiction,
+      receipt,
+      firmName: branding.firmName,
+      projectRef: branding.projectRef,
+      targetLab: labName,
+      samplerName,
+      samplingDate: `${today}_${QUARTERS[selectedQuarterIdx].slice(0, 2)}`,
+      includeDuplicates: true,
+      includeFieldBlanks: true,
+      bottles: isPfas
+        ? [
+            {
+              container: '250 mL HDPE (PFAS-Free)',
+              preservative: 'Unpreserved, Chilled <= 4 C',
+              holdTimeDays: 14,
+              methodCode: 'US EPA 1633 / PFAS NEMP',
+            },
+            {
+              container: '125 mL HDPE Filtered (0.45 um)',
+              preservative: 'HNO3 pH < 2 (Geochem / Fe2+)',
+              holdTimeDays: 180,
+              methodCode: 'US EPA 6020B',
+            },
+          ]
+        : [
+            {
+              container: '40 mL Amber VOA Glass (x2)',
+              preservative: 'HCl pH < 2, Zero Headspace, 4 C',
+              holdTimeDays: 14,
+              methodCode: 'US EPA 8260D',
+            },
+            {
+              container: '500 mL Amber Glass',
+              preservative: 'Chilled <= 4 C (SVOC / PAH)',
+              holdTimeDays: 7,
+              methodCode: 'US EPA 8270E',
+            },
+          ],
+      selectedWells: activeQuarterWells.map((w) => ({
+        id: w.wellId,
+        label: w.label,
+        aquiferUnit: w.tier === 'quarterly' ? 'Primary Plume' : 'Perimeter',
+        depthM: w.depthM,
+        priority: w.tier === 'quarterly' ? 'Critical' : 'Routine',
+        rationale: `LTM Optimizer tier: ${w.tier}`,
+      })),
+      totalBottles,
+      estLabCost: (activeQuarterWells.length + qcBlankCount) * 385,
+    });
+    setCocPdfDownloaded(true);
+    window.setTimeout(() => setCocPdfDownloaded(false), 2200);
+  };
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 overflow-y-auto"
@@ -193,11 +252,19 @@ export const FieldOpsPlannerModal: React.FC<FieldOpsPlannerModalProps> = ({
               />
               <button
                 type="button"
+                onClick={handleDownloadCocPdf}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 font-semibold rounded bg-[#9f1d35] text-white hover:opacity-90 whitespace-nowrap"
+              >
+                {cocPdfDownloaded ? <Check className="w-3.5 h-3.5" /> : <FileDown className="w-3.5 h-3.5" />}
+                {cocPdfDownloaded ? 'CoC PDF Saved' : 'Download CoC PDF'}
+              </button>
+              <button
+                type="button"
                 onClick={handleDownloadCocHtml}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 font-semibold rounded bg-[#0f766e] text-white hover:opacity-90 whitespace-nowrap"
               >
                 {cocDownloaded ? <Check className="w-3.5 h-3.5" /> : <Download className="w-3.5 h-3.5" />}
-                {cocDownloaded ? 'CoC Sheet Saved' : 'Download Printable CoC'}
+                {cocDownloaded ? 'CoC HTML Saved' : 'Export HTML CoC'}
               </button>
             </div>
           </div>
@@ -314,11 +381,11 @@ export const FieldOpsPlannerModal: React.FC<FieldOpsPlannerModalProps> = ({
             </span>
             <button
               type="button"
-              onClick={() => window.print()}
-              className="inline-flex items-center gap-1 font-medium text-[#18181b] dark:text-[#f3f1ec] hover:underline"
+              onClick={handleDownloadCocPdf}
+              className="inline-flex items-center gap-1 font-medium text-[#18181b] dark:text-[#f3f1ec] hover:underline whitespace-nowrap"
             >
-              <Printer className="w-3.5 h-3.5" />
-              Print Schedule
+              <FileDown className="w-3.5 h-3.5" />
+              {cocPdfDownloaded ? 'CoC PDF Downloaded' : 'Download Schedule PDF'}
             </button>
           </div>
         </div>

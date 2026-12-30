@@ -3,14 +3,17 @@ import { ActiveModuleId, NARRATIVE_PRESETS, NarrativePresetId } from '../utils/r
 import {
   Activity,
   Archive,
+  Bookmark,
   BookOpenCheck,
   Briefcase,
   Calculator,
   CheckSquare,
   ClipboardList,
+  ClipboardPen,
   Cloud,
   Columns2,
   Command,
+  Compass,
   Database,
   Eye,
   FileCheck2,
@@ -29,6 +32,7 @@ import {
   ShieldCheck,
   Sun,
   Tablet,
+  TrendingDown,
   Wand2,
   X,
 } from 'lucide-react';
@@ -65,6 +69,10 @@ interface CommandPaletteModalProps {
   onOpenShortcuts?: () => void;
   onOpenHhraMcda?: () => void;
   onOpenFieldOps?: () => void;
+  onOpenFieldPad?: () => void;
+  onOpenPlaybooks?: () => void;
+  onOpenBookmarks?: () => void;
+  onDownloadFullAuditZip?: () => void;
   onOpenReviewLog?: () => void;
   isClientBriefing?: boolean;
   onToggleClientBriefing?: () => void;
@@ -101,6 +109,10 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   onOpenShortcuts,
   onOpenHhraMcda,
   onOpenFieldOps,
+  onOpenFieldPad,
+  onOpenPlaybooks,
+  onOpenBookmarks,
+  onDownloadFullAuditZip,
   onOpenReviewLog,
   isClientBriefing = false,
   onToggleClientBriefing,
@@ -132,6 +144,14 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         detail: 'Live KPIs, threshold alerts, deterministic cited brief & multi-site budget allocator',
         icon: <LayoutDashboard className="w-3.5 h-3.5 text-[#0f766e]" />,
         run: () => onSelectModule('home'),
+      },
+      {
+        id: 'mod-field-risk',
+        category: 'Models',
+        label: 'Field & Risk Hub · MNA, Redox, Surface-Water ERA & Gantt',
+        detail: 'Mann-Kendall trend & half-life, Stiff redox zone, ERA mixing dilution & 5-phase NPV Gantt',
+        icon: <TrendingDown className="w-3.5 h-3.5 text-[#0f766e]" />,
+        run: () => onSelectModule('field_risk'),
       },
       {
         id: 'mod-eco',
@@ -196,13 +216,61 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
             },
           ]
         : []),
+      ...(onOpenFieldPad
+        ? [
+            {
+              id: 'tool-field-pad',
+              category: 'Risk & Field Ops',
+              label: 'Open Field Borehole Logging Pad (Live Well Observations)',
+              detail: 'Record DTW, pH, EC, DO, ORP & concentration readings with CSV export & MNA sync',
+              icon: <ClipboardPen className="w-3.5 h-3.5 text-[#1d4e89]" />,
+              run: onOpenFieldPad,
+            },
+          ]
+        : []),
+      ...(onOpenPlaybooks
+        ? [
+            {
+              id: 'tool-playbooks',
+              category: 'Governance & QA',
+              label: 'Open Site Closure Playbooks (Guided Checklists)',
+              detail: 'Track 6-stage statutory closure, MNA monitoring, and regulatory audit workflows',
+              icon: <Compass className="w-3.5 h-3.5 text-[#b91c1c]" />,
+              run: onOpenPlaybooks,
+            },
+          ]
+        : []),
+      ...(onOpenBookmarks
+        ? [
+            {
+              id: 'tool-bookmarks',
+              category: 'Workspace & Tools',
+              label: 'Open Named Scenario Bookmarks',
+              detail: 'Save, rename, and 1-click restore custom site/jurisdiction/parameter bookmarks',
+              icon: <Bookmark className="w-3.5 h-3.5 text-[#9a7332]" />,
+              run: onOpenBookmarks,
+            },
+          ]
+        : []),
+      ...(onDownloadFullAuditZip
+        ? [
+            {
+              id: 'tool-full-audit-zip',
+              category: 'Deliverables & Export',
+              label: 'Download Full Statutory Audit Bundle (.zip)',
+              detail: 'Audit PDF, 4-sheet Excel, GIS GeoJSON, CoC PDF, Review Log, Field Logs & Snapshot',
+              icon: <Archive className="w-3.5 h-3.5 text-[#0f766e]" />,
+              run: onDownloadFullAuditZip,
+            },
+          ]
+        : []),
       ...(onOpenFieldOps
         ? [
             {
               id: 'tool-field-ops',
               category: 'Risk & Field Ops',
               label: 'Open Quarterly Sampling Calendar & Chain-of-Custody (CoC) Planner',
-              detail: 'LTM-optimized bore schedule, bottle/QA counts & printable CoC lab dispatch HTML',
+              detail: 'LTM-optimized bore schedule, bottle/QA counts & direct vector CoC PDF download',
               icon: <ClipboardList className="w-3.5 h-3.5 text-[#0f766e]" />,
               run: onOpenFieldOps,
             },
@@ -496,6 +564,10 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     onOpenShortcuts,
     onOpenHhraMcda,
     onOpenFieldOps,
+    onOpenFieldPad,
+    onOpenPlaybooks,
+    onOpenBookmarks,
+    onDownloadFullAuditZip,
     onOpenReviewLog,
     isClientBriefing,
     onToggleClientBriefing,

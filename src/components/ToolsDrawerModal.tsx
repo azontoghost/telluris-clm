@@ -1,10 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
+  Archive,
+  Bookmark,
   BookOpenCheck,
   Calculator,
   CheckSquare,
   ClipboardList,
+  ClipboardPen,
   Clock,
   Cloud,
   Columns2,
@@ -25,6 +28,7 @@ import {
   Package,
   Search,
   ShieldCheck,
+  TrendingDown,
   Wand2,
   X,
 } from 'lucide-react';
@@ -55,6 +59,11 @@ interface ToolsDrawerModalProps {
   isClientBriefing: boolean;
   showDiffBar: boolean;
   isSignedIn: boolean;
+  onOpenFieldRisk?: () => void;
+  onOpenFieldPad?: () => void;
+  onOpenPlaybooks?: () => void;
+  onOpenBookmarks?: () => void;
+  onDownloadFullAuditZip?: () => void;
   onOpenHhraMcda: () => void;
   onOpenFieldOps: () => void;
   onOpenReviewLog: () => void;
@@ -116,6 +125,11 @@ export const ToolsDrawerModal: React.FC<ToolsDrawerModalProps> = ({
   isClientBriefing,
   showDiffBar,
   isSignedIn,
+  onOpenFieldRisk,
+  onOpenFieldPad,
+  onOpenPlaybooks,
+  onOpenBookmarks,
+  onDownloadFullAuditZip,
   onOpenHhraMcda,
   onOpenFieldOps,
   onOpenReviewLog,
@@ -163,6 +177,37 @@ export const ToolsDrawerModal: React.FC<ToolsDrawerModalProps> = ({
 
   const tools = useMemo<ToolActionItem[]>(
     () => [
+      ...(onOpenFieldRisk
+        ? [
+            {
+              id: 'field-risk-hub',
+              label: 'Field & Risk Hub (MNA, Redox, ERA, Gantt)',
+              description:
+                'Mann-Kendall attenuation trends, Stiff redox chemistry, surface-water ERA dilution & 5-phase Gantt NPV.',
+              category: 'Risk & Field Ops' as const,
+              keywords:
+                'mna mann kendall theil sen redox stiff geochemistry era ecological mixing zone gantt schedule npv',
+              badge: 'NEW',
+              icon: <TrendingDown className="w-4 h-4 text-[#0f766e] dark:text-[#34d399]" />,
+              onTrigger: onOpenFieldRisk,
+            },
+          ]
+        : []),
+      ...(onOpenFieldPad
+        ? [
+            {
+              id: 'field-bore-pad',
+              label: 'Field Borehole Logging Pad',
+              description:
+                'Record live well DTW, pH, EC, DO, ORP & concentration readings with instant redox alerts & CSV export.',
+              category: 'Risk & Field Ops' as const,
+              keywords: 'field borehole log pad sonde dtw ph ec do orp well measurement tablet csv',
+              badge: 'NEW',
+              icon: <ClipboardPen className="w-4 h-4 text-[#1d4e89] dark:text-[#60a5fa]" />,
+              onTrigger: onOpenFieldPad,
+            },
+          ]
+        : []),
       {
         id: 'hhra-mcda',
         label: 'HHRA & Remedy MCDA Studio',
@@ -171,7 +216,6 @@ export const ToolsDrawerModal: React.FC<ToolsDrawerModalProps> = ({
         category: 'Risk & Field Ops',
         keywords:
           'hhra vapor intrusion johnson ettinger cancer elcr mcda remediation prb isco pump treat mna',
-        badge: 'NEW',
         icon: <HeartPulse className="w-4 h-4 text-[#b91c1c] dark:text-[#f87171]" />,
         onTrigger: onOpenHhraMcda,
       },
@@ -179,13 +223,57 @@ export const ToolsDrawerModal: React.FC<ToolsDrawerModalProps> = ({
         id: 'field-ops-coc',
         label: 'Sampling Calendar & CoC Planner',
         description:
-          'LTM-optimized quarterly well schedule, bottle/QA counts, and printable Chain-of-Custody HTML sheet.',
+          'LTM-optimized quarterly well schedule, bottle/QA counts, and direct vector Chain-of-Custody PDF.',
         category: 'Risk & Field Ops',
-        keywords: 'coc chain of custody lab dispatch sampling quarterly ltm bore schedule field bottles',
-        badge: 'NEW',
+        keywords: 'coc chain of custody lab dispatch sampling quarterly ltm bore schedule field bottles pdf',
         icon: <ClipboardList className="w-4 h-4 text-[#0f766e] dark:text-[#34d399]" />,
         onTrigger: onOpenFieldOps,
       },
+      ...(onOpenPlaybooks
+        ? [
+            {
+              id: 'closure-playbooks',
+              label: 'Site Closure Playbooks',
+              description:
+                'Role-based 6-step deterministic workflows with persisted checklist progress and 1-click module links.',
+              category: 'Governance & Exports' as const,
+              keywords: 'playbook workflow closure checklist guide auditor consultant mna steps',
+              badge: 'NEW',
+              icon: <Compass className="w-4 h-4 text-[#b91c1c] dark:text-[#f87171]" />,
+              onTrigger: onOpenPlaybooks,
+            },
+          ]
+        : []),
+      ...(onOpenBookmarks
+        ? [
+            {
+              id: 'scenario-bookmarks',
+              label: 'Named Scenario Bookmarks',
+              description:
+                'Save, rename, and 1-click restore custom site/jurisdiction/parameter bookmarks offline.',
+              category: 'Workspace & Tours' as const,
+              keywords: 'bookmark saved scenario snapshot preset restore favorite',
+              badge: 'NEW',
+              icon: <Bookmark className="w-4 h-4 text-[#9a7332]" />,
+              onTrigger: onOpenBookmarks,
+            },
+          ]
+        : []),
+      ...(onDownloadFullAuditZip
+        ? [
+            {
+              id: 'full-audit-zip',
+              label: 'Download Full Statutory Audit Bundle (.zip)',
+              description:
+                'One-click archive combining Audit PDF, 4-sheet Excel, GIS GeoJSON, CoC PDF, Review Log & Field Logs.',
+              category: 'Governance & Exports' as const,
+              keywords: 'full audit bundle zip package all deliverables pdf excel geojson coc archive',
+              badge: 'ZIP',
+              icon: <Archive className="w-4 h-4 text-[#0f766e] dark:text-[#34d399]" />,
+              onTrigger: onDownloadFullAuditZip,
+            },
+          ]
+        : []),
       {
         id: 'review-log',
         label: 'Module Reviewer Approval Log',
@@ -193,7 +281,6 @@ export const ToolsDrawerModal: React.FC<ToolsDrawerModalProps> = ({
           'Track Draft / Reviewed / Approved status and timestamped reviewer sign-off notes per model.',
         category: 'Governance & Exports',
         keywords: 'review approval signoff audit log comment qa peer draft approved',
-        badge: 'NEW',
         icon: <CheckSquare className="w-4 h-4 text-[#0f766e] dark:text-[#34d399]" />,
         onTrigger: onOpenReviewLog,
       },
@@ -393,6 +480,11 @@ export const ToolsDrawerModal: React.FC<ToolsDrawerModalProps> = ({
       isClientBriefing,
       showDiffBar,
       isSignedIn,
+      onOpenFieldRisk,
+      onOpenFieldPad,
+      onOpenPlaybooks,
+      onOpenBookmarks,
+      onDownloadFullAuditZip,
       onOpenHhraMcda,
       onOpenFieldOps,
       onOpenReviewLog,

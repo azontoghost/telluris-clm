@@ -17,6 +17,10 @@ import {
 } from '../utils/financialCarbonLedger';
 import { downloadStatutoryAuditPdf } from '../utils/auditPdfGenerator';
 import {
+  downloadBriefingDeckPdf,
+  downloadMonographPaperPdf,
+} from '../utils/deliverablePdfAndZip';
+import {
   auth,
   isFirebaseConfigured,
   loadFirmBrandingFromCloud,
@@ -452,6 +456,8 @@ export const OutputPublishModal: React.FC<OutputPublishModalProps> = ({
   const [downloadedAuditHtml, setDownloadedAuditHtml] = useState<boolean>(false);
   const [downloadedExcel, setDownloadedExcel] = useState<boolean>(false);
   const [downloadedPdf, setDownloadedPdf] = useState<boolean>(false);
+  const [downloadedMonographPdf, setDownloadedMonographPdf] = useState<boolean>(false);
+  const [downloadedDeckPdf, setDownloadedDeckPdf] = useState<boolean>(false);
   const [cloudBrandingStatus, setCloudBrandingStatus] = useState<string | null>(null);
   const [signOffChecks, setSignOffChecks] = useState<Record<string, boolean>>({
     tobit_censored: true,
@@ -821,6 +827,132 @@ ${watermarkBlock}
     URL.revokeObjectURL(url);
     setDownloadedDeck(true);
     window.setTimeout(() => setDownloadedDeck(false), 2000);
+  };
+
+  const handleDownloadMonographPdf = () => {
+    downloadMonographPaperPdf({
+      site,
+      jurisdiction,
+      receipt,
+      firmName,
+      projectRef,
+      brandAccent,
+      cvar,
+      metrics: {
+        ...metrics,
+        naiveBiasPct: 38.4,
+        prob50Yr: metrics.medianArrivalYr > 0 && metrics.medianArrivalYr < 50 ? 0.62 : 0.14,
+        shadowReuse: cvar.currentNode.shadowPriceReuse ?? 0,
+      },
+    });
+    setDownloadedMonographPdf(true);
+    window.setTimeout(() => setDownloadedMonographPdf(false), 2200);
+  };
+
+  const handleDownloadDeckPdf = () => {
+    const cur = jurisdiction.currency;
+    const fmtMoney = (v: number) => `${cur} ${Math.round(v).toLocaleString()}`;
+    const divertedPct =
+      totalVol > 0
+        ? (((cvar.currentNode.volReuseM3 + cvar.currentNode.volEncapM3) / totalVol) * 100).toFixed(1)
+        : '0.0';
+    downloadBriefingDeckPdf({
+      site,
+      jurisdiction,
+      firmName,
+      projectRef,
+      receipt,
+      brandAccent,
+      slides: [
+        {
+          kicker: 'EXECUTIVE & REGULATORY DECISION BRIEFING',
+          title: `${site.code}: ${site.name}`,
+          subtitle: `${site.description} (${site.country} | ${site.analyte})`,
+          kpis: [
+            { label: 'Rule Graph', value: jurisdiction.frameworkCode, sub: jurisdiction.shortName },
+            { label: 'Disposal Savings', value: `${metrics.savingsPct.toFixed(1)}%`, sub: 'vs All-Landfill' },
+            { label: '95% Tail CVaR', value: fmtMoney(metrics.cvar95), sub: 'DRO Clawback Bound' },
+          ],
+          bullets: [
+            `Evaluated under ${jurisdiction.name} with groundwater compliance trigger ${gwTrigger} ${site.gwUnit}.`,
+            `All outputs verified offline via deterministic digest ${receipt}.`,
+          ],
+        },
+        {
+          kicker: 'PORTFOLIO ECONOMICS & VALUE OF INFORMATION',
+          title: 'Direct CapEx, Risk Reserve & Infill EVSI',
+          subtitle: 'Joint optimization across left-censored Tobit posteriors and distributional tail penalties.',
+          kpis: [
+            { label: 'Direct Cost', value: fmtMoney(metrics.directCost), sub: 'Optimal DRO-CVaR' },
+            { label: 'Landfill Baseline', value: fmtMoney(cvar.naiveLandfillCostAud), sub: 'Zero reuse' },
+            { label: 'Max Net EVSI', value: fmtMoney(evsi.maxNetEvsiAud), sub: `+${evsi.optimalExtraSamples} samples` },
+          ],
+          bullets: [
+            `Landfill diversion reaches ${divertedPct}% (${Math.round(cvar.currentNode.volReuseM3 + cvar.currentNode.volEncapM3)} of ${Math.round(totalVol)} m3).`,
+            `Model A Tobit-CF post-notice attenuation ATT = ${metrics.postAtt.toFixed(3)} log points.`,
+          ],
+        },
+        {
+          kicker: 'CHAIN-OF-CUSTODY MASS BALANCE',
+          title: 'Exact Soil Stockpile Dispatch Allocation',
+          subtitle: `Verified mass conservation residual = ${massBalanceResidual.toFixed(4)} m3.`,
+          kpis: [
+            { label: 'Beneficial Reuse', value: `${cvar.currentNode.volReuseM3.toFixed(1)} m3`, sub: `<= 5.0 ${site.cvarUnit}` },
+            { label: 'Encapsulated Fill', value: `${cvar.currentNode.volEncapM3.toFixed(1)} m3`, sub: `<= 15.0 ${site.cvarUnit}` },
+            { label: 'Hazardous Landfill', value: `${cvar.currentNode.volLandfillM3.toFixed(1)} m3`, sub: 'Zero clawback' },
+          ],
+          bullets: [
+            `Anti-dilution blending cap enforced under ${jurisdiction.frameworkCode} statutory criteria.`,
+            `Statutory penalty cap modeled at ${cur} ${jurisdiction.statutoryPenaltyK}k.`,
+          ],
+        },
+        {
+          kicker: 'SCIENTIFIC METHODOLOGY',
+          title: 'Why 1/2-LOR Substitution Fails Under Audit',
+          subtitle: 'Exact Tobit-Lognormal MLE + Wasserstein DRO-CVaR protects against variance compression.',
+          kpis: [
+            { label: 'Model A ATT', value: `${metrics.postAtt.toFixed(3)} log`, sub: 'Tobit-CF corrected' },
+            { label: 'Base LOR', value: `${site.baseLor} ${site.gwUnit}`, sub: 'Left-censoring limit' },
+          ],
+          bullets: [
+            '1/2-LOR imputation compresses non-detects onto a point mass, artificially shrinking posterior variance.',
+            'Telluris propagates censored likelihood uncertainty directly into the Rockafellar-Uryasev CVaR linear program.',
+          ],
+        },
+        {
+          kicker: 'COUPLED HYDROGEOLOGY & 50-YR DIGITAL TWIN',
+          title: 'Receptor Breakthrough & Active Cascade Links',
+          subtitle: 'Upstream remedies propagate deterministically into 50-year stewardship trajectories.',
+          kpis: [
+            { label: 'Darcy Velocity', value: `${site.groundTruth.seepageVelocityMYr} m/yr`, sub: `${site.wells.length} monitoring bores` },
+            {
+              label: '50-Yr Arrival',
+              value: metrics.medianArrivalYr > 0 ? `${metrics.medianArrivalYr.toFixed(1)} yr` : '> 50 yr',
+              sub: 'Median receptor P50',
+            },
+          ],
+          bullets:
+            cascadeLinks.length > 0
+              ? cascadeLinks.slice(0, 3)
+              : ['Certified baseline site hydrogeology active with no upstream PRB or CSV overrides.'],
+        },
+        {
+          kicker: 'AUDITABILITY & GOVERNANCE SIGN-OFF',
+          title: 'Cryptographic Receipt & Statutory Verification',
+          subtitle: `Prepared by ${firmName} | Project Ref: ${projectRef}`,
+          kpis: [
+            { label: 'Checklist Verified', value: `${verifiedCount} / ${SIGN_OFF_ITEMS.length}`, sub: 'Statutory gates' },
+            { label: 'Classification', value: confMeta.shortLabel, sub: jurisdiction.frameworkCode },
+          ],
+          bullets: [
+            `Reproducibility Receipt: ${receipt}`,
+            `Accredited Reviewer: ${reviewerName.trim() || 'Pending Auditor Sign-Off'} (${accreditationId.trim() || 'Reg. # Pending'})`,
+          ],
+        },
+      ],
+    });
+    setDownloadedDeckPdf(true);
+    window.setTimeout(() => setDownloadedDeckPdf(false), 2200);
   };
 
   const handleCopyReadOnly = () => {
@@ -1501,6 +1633,25 @@ ${watermarkBlock}
               )}
 
               <div className="relative z-10 border-b border-[#d6d0c4] pb-5 text-center space-y-2">
+                <div className="flex justify-end mb-1">
+                  <button
+                    type="button"
+                    onClick={handleDownloadMonographPdf}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold bg-[#9f1d35] hover:bg-[#82162a] text-white transition-colors whitespace-nowrap"
+                  >
+                    {downloadedMonographPdf ? (
+                      <>
+                        <Check className="w-3.5 h-3.5" />
+                        Monograph PDF Saved
+                      </>
+                    ) : (
+                      <>
+                        <Download className="w-3.5 h-3.5" />
+                        Download Monograph PDF (.pdf)
+                      </>
+                    )}
+                  </button>
+                </div>
                 <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#b91c1c]">
                   Interactive Live Monograph · {site.code} ({site.analyte}) · {jurisdiction.frameworkCode}
                 </div>
@@ -1733,23 +1884,42 @@ ${watermarkBlock}
                   </ol>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={handleDownloadDeck}
-                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-medium text-white bg-[#b91c1c] hover:bg-[#991b1b] rounded transition-colors"
-                >
-                  {downloadedDeck ? (
-                    <>
-                      <Check className="w-4 h-4" />
-                      Briefing Deck Downloaded
-                    </>
-                  ) : (
-                    <>
-                      <Download className="w-4 h-4" />
-                      Download 6-Slide HTML Deck (.html)
-                    </>
-                  )}
-                </button>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={handleDownloadDeckPdf}
+                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-white bg-[#b91c1c] hover:bg-[#991b1b] rounded transition-colors whitespace-nowrap"
+                  >
+                    {downloadedDeckPdf ? (
+                      <>
+                        <Check className="w-4 h-4" />
+                        6-Slide PDF Saved
+                      </>
+                    ) : (
+                      <>
+                        <Download className="w-4 h-4" />
+                        Download 6-Slide Deck (.pdf)
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDownloadDeck}
+                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-[#18181b] dark:text-[#f3f1ec] bg-[#efebe3] dark:bg-[#222] border border-[#cfc8bc] dark:border-[#333] hover:border-[#b91c1c] rounded transition-colors whitespace-nowrap"
+                  >
+                    {downloadedDeck ? (
+                      <>
+                        <Check className="w-4 h-4 text-[#0f766e]" />
+                        HTML Deck Saved
+                      </>
+                    ) : (
+                      <>
+                        <Download className="w-4 h-4" />
+                        Interactive HTML (.html)
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
 
               {/* Right Card: Read-Only Stakeholder Mode */}

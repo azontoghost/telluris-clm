@@ -8,6 +8,7 @@ import {
 import { runEconometricsPlaceboDiagnostics } from '../models/econometricsPlacebo';
 import { MathEquation } from './MathEquation';
 import { EditorialFigure, PUB_COLORS } from './EditorialFigure';
+import { FormulaInspectorCard } from './FormulaInspectorCard';
 import { Pin, PinOff, RotateCcw } from 'lucide-react';
 
 interface EconometricsModuleProps {
@@ -320,58 +321,60 @@ export const EconometricsModule: React.FC<EconometricsModuleProps> = React.memo(
             />
           )}
 
-          {/* 4-Column Metric Strip */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-6 pt-1">
-            <div>
-              <div className="text-xs text-[#645f57] dark:text-[#9c968d]">CF-DiD Post-Notice ATT</div>
-              <div className="mt-1 flex items-baseline">
-                <span className="text-2xl font-mono font-semibold tabular-nums text-[#18181b] dark:text-[#f3f1ec]">
-                  {tobitSummary.postAtt.toFixed(3)}
-                </span>
-                <span className="text-xs font-mono text-[#716b63] dark:text-[#8c867e] ml-1.5">log pts</span>
-              </div>
-              <div className="text-xs font-mono text-[#0f766e] dark:text-[#34d399] mt-1">
-                True: {tobitSummary.trueAtt.toFixed(3)} ({tobitSummary.biasPct >= 0 ? '+' : ''}
-                {tobitSummary.biasPct.toFixed(1)}% err)
-              </div>
-            </div>
-
-            <div>
-              <div className="text-xs text-[#645f57] dark:text-[#9c968d]">Naive ½-LOR Bias</div>
-              <div className="mt-1 flex items-baseline">
-                <span className="text-2xl font-mono font-semibold tabular-nums text-[#9f1d35] dark:text-[#f87171]">
-                  {Math.abs(naiveSummary.biasPct).toFixed(1)}%
-                </span>
-                <span className="text-xs font-mono text-[#716b63] dark:text-[#8c867e] ml-1.5">attenuated</span>
-              </div>
-              <div className="text-xs font-mono text-[#645f57] dark:text-[#9c968d] mt-1">
-                Est ATT: {naiveSummary.postAtt.toFixed(3)} log pts
-              </div>
-            </div>
-
-            <div>
-              <div className="text-xs text-[#645f57] dark:text-[#9c968d]">CF-DiD 95% CI Coverage</div>
-              <div className="mt-1 flex items-baseline">
-                <span className="text-2xl font-mono font-semibold tabular-nums text-[#18181b] dark:text-[#f3f1ec]">
-                  {(tobitSummary.ci95Coverage * 100).toFixed(0)}%
-                </span>
-                <span className="text-xs font-mono text-[#716b63] dark:text-[#8c867e] ml-1.5">nominal 95%</span>
-              </div>
-              <div className="text-xs font-mono text-[#645f57] dark:text-[#9c968d] mt-1">
-                Pre-trend p = {tobitSummary.preTrendPVal.toFixed(2)}
-              </div>
-            </div>
-
-            <div>
-              <div className="text-xs text-[#645f57] dark:text-[#9c968d]">Active Notice Regime</div>
-              <div className="mt-1 text-sm font-semibold text-[#18181b] dark:text-[#f3f1ec] leading-snug">
-                {jurisdiction.noticeInstrument}
-              </div>
-              <div className="text-xs font-mono text-[#645f57] dark:text-[#9c968d] mt-1">
-                Criterion: {(site.baseGwCriterion * jurisdiction.gwThresholdMultiplier).toFixed(3)}{' '}
-                {site.gwUnit}
-              </div>
-            </div>
+          {/* 4-Column Metric Strip with Live f(x) Formula Inspectors */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
+            <FormulaInspectorCard
+              label="CF-DiD Post-Notice ATT"
+              value={`${tobitSummary.postAtt.toFixed(3)} log`}
+              sublabel={`True: ${tobitSummary.trueAtt.toFixed(3)} (${tobitSummary.biasPct >= 0 ? '+' : ''}${tobitSummary.biasPct.toFixed(1)}% err)`}
+              valueClassName="text-[#0f766e] dark:text-[#34d399]"
+              formulaExpr="ATT = (1/|K+|) Σ_{k≥0} τ̂_k^{Tobit-CF},  Y* = α_i + λ_t + Σ τ_k + ρ ν̂_it"
+              inputs={[
+                { symbol: 'ρ', label: 'Selection Bias', value: params.selectionBiasRho.toFixed(2) },
+                { symbol: 'c_LOR', label: 'Censoring Rate', value: `${(params.censoringFraction * 100).toFixed(0)}%` },
+                { symbol: 'F', label: 'First-Stage F', value: `${params.instrumentStrengthF.toFixed(0)}` },
+              ]}
+              sensitivityDriver="First-stage instrument strength & censoring rate"
+              sourceModel="Model A · Tobit CF-DiD"
+            />
+            <FormulaInspectorCard
+              label="Naive ½-LOR Bias"
+              value={`${Math.abs(naiveSummary.biasPct).toFixed(1)}%`}
+              sublabel={`Est ATT: ${naiveSummary.postAtt.toFixed(3)} log pts attenuated`}
+              valueClassName="text-[#9f1d35] dark:text-[#f87171]"
+              formulaExpr="Bias_% = 100 · (τ̂^{½-LOR} − τ_true) / |τ_true|"
+              inputs={[
+                { symbol: 'τ̂_naive', label: '½-LOR ATT', value: `${naiveSummary.postAtt.toFixed(3)}` },
+                { symbol: 'τ_true', label: 'Ground Truth', value: `${tobitSummary.trueAtt.toFixed(3)}` },
+              ]}
+              sensitivityDriver="Left-censoring fraction below lab LOR"
+              sourceModel="Model A · Attenuation Audit"
+            />
+            <FormulaInspectorCard
+              label="CF-DiD 95% CI Coverage"
+              value={`${(tobitSummary.ci95Coverage * 100).toFixed(0)}%`}
+              sublabel={`Nominal 95% · Pre-trend p = ${tobitSummary.preTrendPVal.toFixed(2)}`}
+              formulaExpr="Cov_95 = P(τ_true ∈ [τ̂ − 1.96·SE_boot, τ̂ + 1.96·SE_boot])"
+              inputs={[
+                { symbol: 'p_pre', label: 'Pre-Trend p-val', value: tobitSummary.preTrendPVal.toFixed(2) },
+                { symbol: 'N_eff', label: 'Effective Wells', value: `${result.effectiveWells}` },
+              ]}
+              sensitivityDriver="Cluster-bootstrap variance under censoring"
+              sourceModel="Model A · Inference"
+            />
+            <FormulaInspectorCard
+              label="Active Notice Regime"
+              value={`${(site.baseGwCriterion * jurisdiction.gwThresholdMultiplier).toFixed(3)} ${site.gwUnit}`}
+              sublabel={jurisdiction.noticeInstrument}
+              valueClassName="text-[#1d4e89] dark:text-[#93c5fd] text-base"
+              formulaExpr="C_trigger = C_base · m_jurisdiction"
+              inputs={[
+                { symbol: 'C_base', label: 'Site Base Crit', value: `${site.baseGwCriterion} ${site.gwUnit}` },
+                { symbol: 'm_jur', label: jurisdiction.frameworkCode, value: `${jurisdiction.gwThresholdMultiplier.toFixed(2)}×` },
+              ]}
+              sensitivityDriver="Statutory jurisdiction rule graph"
+              sourceModel={jurisdiction.shortName}
+            />
           </div>
         </section>
 
@@ -415,6 +418,14 @@ export const EconometricsModule: React.FC<EconometricsModuleProps> = React.memo(
               viewBox={`0 0 ${width} ${height}`}
               className="w-full h-auto min-w-[600px] select-none cursor-crosshair"
               onMouseLeave={() => setHoveredK(null)}
+              onMouseMove={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                const svgX = ((e.clientX - rect.left) / rect.width) * width;
+                const frac = Math.max(0, Math.min(1, (svgX - pad.left) / plotW));
+                const nearestIdx = Math.round(frac * (result.points.length - 1));
+                const pt = result.points[nearestIdx];
+                if (pt) setHoveredK(pt.k);
+              }}
             >
               {/* Panel A Title */}
               <text
@@ -580,15 +591,46 @@ export const EconometricsModule: React.FC<EconometricsModuleProps> = React.memo(
                       onMouseEnter={() => setHoveredK(pt.k)}
                     />
                     {isActive && (
-                      <line
-                        x1={cx}
-                        y1={pad.top}
-                        x2={cx}
-                        y2={height - pad.bottom}
-                        stroke={PUB_COLORS.prussian}
-                        strokeWidth={0.85}
-                        opacity={0.45}
-                      />
+                      <g pointerEvents="none">
+                        <line
+                          x1={cx}
+                          y1={pad.top}
+                          x2={cx}
+                          y2={height - pad.bottom}
+                          stroke={PUB_COLORS.prussian}
+                          strokeWidth={1.0}
+                          strokeDasharray="3 2"
+                          opacity={0.75}
+                        />
+                        <line
+                          x1={pad.left}
+                          y1={cy}
+                          x2={width - pad.right}
+                          y2={cy}
+                          stroke={PUB_COLORS.prussian}
+                          strokeWidth={0.9}
+                          strokeDasharray="3 2"
+                          opacity={0.65}
+                        />
+                        <rect
+                          x={Math.min(width - pad.right - 162, Math.max(pad.left + 6, cx + 8))}
+                          y={Math.max(pad.top + 4, cy - 32)}
+                          width={154}
+                          height={24}
+                          rx={2}
+                          fill="#18181b"
+                          fillOpacity={0.92}
+                        />
+                        <text
+                          x={Math.min(width - pad.right - 162, Math.max(pad.left + 6, cx + 8)) + 77}
+                          y={Math.max(pad.top + 4, cy - 32) + 15}
+                          textAnchor="middle"
+                          fill="#ffffff"
+                          className="font-mono text-[9.5px]"
+                        >
+                          k={pt.k >= 0 ? `+${pt.k}` : pt.k} · CF {pt.tobitCfTau.toFixed(3)} · ½L {pt.naiveHalfLorTau.toFixed(3)}
+                        </text>
+                      </g>
                     )}
                     <circle
                       cx={cx}

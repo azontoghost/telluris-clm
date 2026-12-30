@@ -20,6 +20,8 @@ import {
   computeLifecycleCarbonLedger,
   downloadConsultingExcelWorkbook,
 } from '../utils/financialCarbonLedger';
+import { computeRemediationGantt } from '../models/mnaRedoxEraGantt';
+import { FormulaInspectorCard } from './FormulaInspectorCard';
 import { loadFirmBranding } from '../utils/brandingStore';
 import {
   Check,
@@ -54,6 +56,7 @@ interface CvarReuseModuleProps {
     directCost: number;
     cvar95: number;
   }) => void;
+  onOpenFieldRisk?: (tab: 'mna' | 'redox' | 'era' | 'gantt') => void;
 }
 
 const DEFAULT_PARAMS: CvarParams = {
@@ -77,6 +80,7 @@ export const CvarReuseModule: React.FC<CvarReuseModuleProps> = React.memo(({
   receipt,
   personaMode = 'research',
   onCascadeUpdate,
+  onOpenFieldRisk,
 }) => {
   const [params, setParams] = useState<CvarParams>(DEFAULT_PARAMS);
   const [chartTab, setChartTab] = useState<'frontier' | 'censoring_panels' | 'latex'>('frontier');
@@ -767,74 +771,58 @@ export const CvarReuseModule: React.FC<CvarReuseModuleProps> = React.memo(({
             </div>
           )}
 
-          {/* 4-Column KPI Strip */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-6 pt-1">
-            <div>
-              <div className="text-xs text-[#645f57] dark:text-[#9c968d]">Optimal Direct Cost</div>
-              <div className="mt-1 flex items-baseline">
-                <span className="text-2xl font-mono font-semibold tabular-nums text-[#18181b] dark:text-[#f3f1ec]">
-                  {(result.currentNode.directCostAud / 1000).toFixed(1)}k
-                </span>
-                <span className="text-xs font-mono text-[#716b63] dark:text-[#8c867e] ml-1.5">
-                  {result.currency}
-                </span>
-              </div>
-              <div className="text-xs font-mono text-[#0f766e] dark:text-[#34d399] mt-1">
-                Saves {(result.savingsVsLandfillAud / 1000).toFixed(1)}k ({result.savingsPct.toFixed(1)}%) vs landfill
-              </div>
-            </div>
-
-            <div>
-              <div className="text-xs text-[#645f57] dark:text-[#9c968d]">
-                {(params.alpha * 100).toFixed(0)}% Tail Liability CVaR
-              </div>
-              <div className="mt-1 flex items-baseline">
-                <span className="text-2xl font-mono font-semibold tabular-nums text-[#18181b] dark:text-[#f3f1ec]">
-                  {(result.currentNode.cvarAud / 1000).toFixed(2)}k
-                </span>
-                <span className="text-xs font-mono text-[#716b63] dark:text-[#8c867e] ml-1.5">
-                  {result.currency}
-                </span>
-              </div>
-              <div className="text-xs font-mono text-[#645f57] dark:text-[#9c968d] mt-1">
-                Total Obj: {(result.currentNode.totalObjectiveAud / 1000).toFixed(1)}k {result.currency}
-              </div>
-            </div>
-
-            <div>
-              <div className="text-xs text-[#645f57] dark:text-[#9c968d]">Reuse Blending Shadow Price</div>
-              <div className="mt-1 flex items-baseline">
-                <span className="text-2xl font-mono font-semibold tabular-nums text-[#b91c1c] dark:text-[#f87171]">
-                  {result.currentNode.shadowPriceReuse.toFixed(2)}
-                </span>
-                <span className="text-xs font-mono text-[#716b63] dark:text-[#8c867e] ml-1.5">
-                  {result.currency}/m³·{result.unit}
-                </span>
-              </div>
-              <div className="text-xs font-mono text-[#645f57] dark:text-[#9c968d] mt-1">
-                Encap dual: {result.currentNode.shadowPriceEncap.toFixed(2)}
-              </div>
-            </div>
-
-            <div>
-              <div className="text-xs text-[#645f57] dark:text-[#9c968d]">Diverted from Landfill</div>
-              <div className="mt-1 flex items-baseline">
-                <span className="text-2xl font-mono font-semibold tabular-nums text-[#18181b] dark:text-[#f3f1ec]">
-                  {(
-                    ((result.currentNode.volReuseM3 + result.currentNode.volEncapM3) /
-                      Math.max(1, result.totalVolumeM3)) *
-                    100
-                  ).toFixed(0)}
-                  %
-                </span>
-                <span className="text-xs font-mono text-[#716b63] dark:text-[#8c867e] ml-1.5">
-                  ({(result.currentNode.volReuseM3 + result.currentNode.volEncapM3).toFixed(0)} m³)
-                </span>
-              </div>
-              <div className="text-xs font-mono text-[#645f57] dark:text-[#9c968d] mt-1">
-                Knee at γ = {kneeNode.gamma.toFixed(2)}
-              </div>
-            </div>
+          {/* 4-Column KPI Strip with Live f(x) Formula Inspectors */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
+            <FormulaInspectorCard
+              label="Optimal Direct Cost"
+              value={`${(result.currentNode.directCostAud / 1000).toFixed(1)}k ${result.currency}`}
+              sublabel={`Saves ${(result.savingsVsLandfillAud / 1000).toFixed(1)}k (${result.savingsPct.toFixed(1)}%) vs landfill`}
+              valueClassName="text-[#0f766e] dark:text-[#34d399]"
+              formulaExpr="Cost = Σ_{b,p} c_p · x_{b,p}  s.t. Σ_p x_{b,p} = V_b"
+              inputs={[
+                { symbol: 'V_tot', label: 'Stockpile', value: `${result.totalVolumeM3.toFixed(0)} m³` },
+                { symbol: 'Landfill', label: 'All-Landfill', value: `${(result.naiveLandfillCostAud / 1000).toFixed(1)}k` },
+              ]}
+              sensitivityDriver="Reuse blend cap & sub-lot censoring rate"
+              sourceModel="Model C · DRO-CVaR LP"
+            />
+            <FormulaInspectorCard
+              label={`${(params.alpha * 100).toFixed(0)}% Tail Liability CVaR`}
+              value={`${(result.currentNode.cvarAud / 1000).toFixed(2)}k ${result.currency}`}
+              sublabel={`Total Obj: ${(result.currentNode.totalObjectiveAud / 1000).toFixed(1)}k ${result.currency}`}
+              formulaExpr="CVaR_α = η + (1/(1−α)S) Σ_s [L_s(x) − η]_+ + ε_W ||x||₂"
+              inputs={[
+                { symbol: 'γ', label: 'Risk Aversion', value: params.riskAversionGamma.toFixed(2) },
+                { symbol: 'ε_W', label: 'Wasserstein', value: (params.wassersteinRadius ?? 0).toFixed(2) },
+              ]}
+              sensitivityDriver="Risk aversion γ & Wasserstein ambiguity ε_W"
+              sourceModel="Rockafellar-Uryasev"
+            />
+            <FormulaInspectorCard
+              label="Reuse Blending Shadow Price"
+              value={`${result.currentNode.shadowPriceReuse.toFixed(2)} ${result.currency}/u`}
+              sublabel={`Encap dual: ${result.currentNode.shadowPriceEncap.toFixed(2)}`}
+              valueClassName="text-[#b91c1c] dark:text-[#f87171]"
+              formulaExpr="λ_reuse = −∂J*(x) / ∂C_blend_reuse"
+              inputs={[
+                { symbol: 'C_reuse', label: 'Reuse Ceiling', value: `${params.reuseBlendCap.toFixed(1)} ${result.unit}` },
+                { symbol: 'C_encap', label: 'Encap Ceiling', value: `${params.encapBlendCap.toFixed(1)} ${result.unit}` },
+              ]}
+              sensitivityDriver="Statutory End-of-Waste threshold"
+              sourceModel="LP Dual Sensitivity"
+            />
+            <FormulaInspectorCard
+              label="Diverted from Landfill"
+              value={`${(((result.currentNode.volReuseM3 + result.currentNode.volEncapM3) / Math.max(1, result.totalVolumeM3)) * 100).toFixed(0)}%`}
+              sublabel={`${(result.currentNode.volReuseM3 + result.currentNode.volEncapM3).toFixed(0)} m³ · Knee γ = ${kneeNode.gamma.toFixed(2)}`}
+              formulaExpr="Divert_% = 100 · (V_reuse + V_encap) / V_total"
+              inputs={[
+                { symbol: 'V_reuse', label: 'Beneficial Reuse', value: `${result.currentNode.volReuseM3.toFixed(0)} m³` },
+                { symbol: 'V_encap', label: 'Encap Fill', value: `${result.currentNode.volEncapM3.toFixed(0)} m³` },
+              ]}
+              sensitivityDriver="Sub-lot L2 posterior upper tail"
+              sourceModel="Mass Balance"
+            />
           </div>
         </section>
 
@@ -929,6 +917,21 @@ export const CvarReuseModule: React.FC<CvarReuseModuleProps> = React.memo(({
                   viewBox={`0 0 ${W} ${H}`}
                   className="w-full h-auto min-w-[580px] select-none cursor-crosshair"
                   onMouseLeave={() => setHoveredIdx(null)}
+                  onMouseMove={(e) => {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    const sx = ((e.clientX - rect.left) / rect.width) * W;
+                    const sy = ((e.clientY - rect.top) / rect.height) * H;
+                    let bestIdx = 0;
+                    let bestDist = Infinity;
+                    result.frontier.forEach((node, idx) => {
+                      const d = Math.hypot(xForCost(node.directCostAud) - sx, yForCvar(node.cvarAud) - sy);
+                      if (d < bestDist) {
+                        bestDist = d;
+                        bestIdx = idx;
+                      }
+                    });
+                    setHoveredIdx(bestIdx);
+                  }}
                 >
                   <text
                     x={pad.left}
@@ -1217,6 +1220,25 @@ export const CvarReuseModule: React.FC<CvarReuseModuleProps> = React.memo(({
                       strokeWidth={1.8}
                     />
                   </g>
+
+                  {/* Interactive Crosshair Guide + Live Coordinate Readout */}
+                  {hoveredIdx !== null && result.frontier[hoveredIdx] && (() => {
+                    const hn = result.frontier[hoveredIdx];
+                    const hx = xForCost(hn.directCostAud);
+                    const hy = yForCvar(hn.cvarAud);
+                    const bx = Math.min(W - pad.right - 178, Math.max(pad.left + 6, hx + 10));
+                    const by = Math.max(pad.top + 6, hy - 34);
+                    return (
+                      <g pointerEvents="none">
+                        <line x1={hx} y1={pad.top} x2={hx} y2={H - pad.bottom} stroke={PUB_COLORS.prussian} strokeWidth={1} strokeDasharray="3 2" opacity={0.7} />
+                        <line x1={pad.left} y1={hy} x2={W - pad.right} y2={hy} stroke={PUB_COLORS.prussian} strokeWidth={1} strokeDasharray="3 2" opacity={0.7} />
+                        <rect x={bx} y={by} width={172} height={24} rx={2} fill="#18181b" fillOpacity={0.92} />
+                        <text x={bx + 86} y={by + 15} textAnchor="middle" fill="#ffffff" className="font-mono text-[9.5px]">
+                          γ={hn.gamma.toFixed(2)} · {(hn.directCostAud / 1000).toFixed(1)}k / CVaR {(hn.cvarAud / 1000).toFixed(1)}k
+                        </text>
+                      </g>
+                    );
+                  })()}
 
                   {/* Framed White Legend Box (top-right whitespace) */}
                   <g transform={`translate(${W - pad.right - 178}, ${pad.top + 4})`}>
@@ -1918,6 +1940,7 @@ export const CvarReuseModule: React.FC<CvarReuseModuleProps> = React.memo(({
           jurisdiction={jurisdiction}
           receipt={receipt ?? 'sha256:live'}
           cvar={result}
+          onOpenFieldRisk={onOpenFieldRisk}
         />
       </div>
     </div>
@@ -1929,7 +1952,8 @@ const LifecycleCarbonLedgerCard: React.FC<{
   jurisdiction: RegulatoryRuleGraph;
   receipt: string;
   cvar: ReturnType<typeof solveCvarReuse>;
-}> = ({ site, jurisdiction, receipt, cvar }) => {
+  onOpenFieldRisk?: (tab: 'mna' | 'redox' | 'era' | 'gantt') => void;
+}> = ({ site, jurisdiction, receipt, cvar, onOpenFieldRisk }) => {
   const [discountRate, setDiscountRate] = useState(0.05);
   const [haulKm, setHaulKm] = useState(85);
   const [carbonPrice, setCarbonPrice] = useState(95);
@@ -2106,6 +2130,46 @@ const LifecycleCarbonLedgerCard: React.FC<{
           </tbody>
         </table>
       </div>
+
+      {/* Embedded 5-Phase Remediation Gantt Cash-Flow Snapshot */}
+      {(() => {
+        const ganttSnap = computeRemediationGantt(
+          site,
+          jurisdiction,
+          Math.max(95000, cvar.currentNode.directCostAud),
+          {
+            discountRatePct: 5,
+            contingencyPct: 15,
+            ltmYears: 5,
+            remedyIntensity: 'balanced',
+          }
+        );
+        return (
+          <div className="p-3.5 rounded border border-[#cfc8bc] dark:border-[#2a2a2a] bg-white dark:bg-[#1a1a1a] flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="font-mono text-[10px] uppercase tracking-wider text-[#1d4e89] dark:text-[#93c5fd] font-semibold">
+                COUPLED 5-PHASE REMEDIATION SCHEDULE SNAPSHOT
+              </div>
+              <div className="text-xs text-[#3f3a34] dark:text-[#d6d2c9] mt-0.5 font-mono tabular-nums">
+                Closure Horizon: <strong>{(ganttSnap.totalQuarters / 4).toFixed(1)} yr</strong> · Discounted NPV:{' '}
+                <strong>
+                  {cur} {ganttSnap.totalNpv.toLocaleString()}
+                </strong>{' '}
+                (incl. 15% contingency)
+              </div>
+            </div>
+            {onOpenFieldRisk && (
+              <button
+                type="button"
+                onClick={() => onOpenFieldRisk('gantt')}
+                className="px-3 py-1.5 rounded text-xs font-semibold bg-[#1d4e89] hover:bg-[#163d6b] text-white transition-colors whitespace-nowrap shrink-0"
+              >
+                Open Full Gantt Planner →
+              </button>
+            )}
+          </div>
+        );
+      })()}
     </section>
   );
 };

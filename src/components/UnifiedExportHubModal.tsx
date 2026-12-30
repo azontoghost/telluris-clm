@@ -35,6 +35,7 @@ interface UnifiedExportHubModalProps {
   onExportTellurisBundle: () => void;
   onCopyBrandedPermalink: (readOnlyBriefing?: boolean) => void;
   onEnterClientBriefing: () => void;
+  onDownloadFullAuditZip?: () => Promise<void> | void;
 }
 
 export const UnifiedExportHubModal: React.FC<UnifiedExportHubModalProps> = ({
@@ -50,8 +51,10 @@ export const UnifiedExportHubModal: React.FC<UnifiedExportHubModalProps> = ({
   onExportTellurisBundle,
   onCopyBrandedPermalink,
   onEnterClientBriefing,
+  onDownloadFullAuditZip,
 }) => {
   const [recentAction, setRecentAction] = useState<string | null>(null);
+  const [zipBusy, setZipBusy] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -154,6 +157,46 @@ export const UnifiedExportHubModal: React.FC<UnifiedExportHubModalProps> = ({
 
         {/* Deliverable Grid */}
         <div className="p-6 overflow-y-auto grid grid-cols-1 md:grid-cols-2 gap-4">
+          {/* 0. One-Click Full Statutory Audit Bundle (.zip) */}
+          {onDownloadFullAuditZip && (
+            <div className="md:col-span-2 p-4 rounded border border-[#9f1d35]/50 bg-[#fff9f8] dark:bg-[#1f1517] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#9f1d35] dark:text-[#fb7185]">
+                  <FileArchive className="w-4 h-4 shrink-0" />
+                  <span>One-Click Full Statutory Audit Package (.zip)</span>
+                </div>
+                <p className="text-xs text-[#524d46] dark:text-[#c4beb5] mt-1 leading-relaxed">
+                  Assembles a single client- and regulator-ready archive containing: <strong>Statutory Audit Dossier (.pdf)</strong>, <strong>4-Sheet Financial &amp; Carbon Workbook (.xls)</strong>, <strong>WGS84 Plume &amp; Bores (.geojson)</strong>, <strong>CoC Bottle Schedule (.pdf)</strong>, <strong>Module Review Log (.json)</strong>, <strong>Field Borehole Logs (.csv)</strong>, and <strong>.telluris.json</strong>.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={zipBusy}
+                onClick={async () => {
+                  setZipBusy(true);
+                  try {
+                    await onDownloadFullAuditZip();
+                    flash('full_zip');
+                  } finally {
+                    setZipBusy(false);
+                  }
+                }}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold rounded bg-[#9f1d35] hover:bg-[#82162a] text-white transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
+              >
+                {recentAction === 'full_zip' ? (
+                  <Check className="w-4 h-4" />
+                ) : (
+                  <Download className="w-4 h-4" />
+                )}
+                {zipBusy
+                  ? 'Building Bundle...'
+                  : recentAction === 'full_zip'
+                  ? 'Full Audit Bundle Downloaded'
+                  : 'Download Full Audit Bundle (.zip)'}
+              </button>
+            </div>
+          )}
+
           {/* 1. Multi-Sheet Excel Workbook */}
           <div className="p-4 rounded border border-[#cfc8bc] dark:border-[#2c2c2c] bg-white dark:bg-[#18181b] flex flex-col justify-between gap-3">
             <div>

@@ -11,6 +11,8 @@ import {
 } from '../models/decayChainModel';
 import { MathEquation } from './MathEquation';
 import { EditorialFigure, PUB_COLORS } from './EditorialFigure';
+import { FormulaInspectorCard } from './FormulaInspectorCard';
+import { computeSurfaceWaterEra } from '../models/mnaRedoxEraGantt';
 import { BarChart3, FlaskConical, Pause, Pin, PinOff, Play, RotateCcw, TrendingDown } from 'lucide-react';
 
 interface DigitalTwinModuleProps {
@@ -25,6 +27,7 @@ interface DigitalTwinModuleProps {
   receipt?: string;
   personaMode?: 'research' | 'executive';
   cascadeLinks?: string[];
+  onOpenFieldRisk?: (tab: 'mna' | 'redox' | 'era' | 'gantt') => void;
 }
 
 const DEFAULT_PARAMS: DigitalTwinParams = {
@@ -43,6 +46,7 @@ export const DigitalTwinModule: React.FC<DigitalTwinModuleProps> = React.memo(({
   receipt,
   personaMode = 'research',
   cascadeLinks = [],
+  onOpenFieldRisk,
 }) => {
   const [params, setParams] = useState<DigitalTwinParams>(DEFAULT_PARAMS);
   const [hoveredYear, setHoveredYear] = useState<number | null>(null);
@@ -413,60 +417,63 @@ export const DigitalTwinModule: React.FC<DigitalTwinModuleProps> = React.memo(({
             />
           )}
 
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-6 pt-1">
-            <div>
-              <div className="text-xs text-[#645f57] dark:text-[#9c968d]">Median First-Passage</div>
-              <div className="mt-1 flex items-baseline">
-                <span className="text-2xl font-mono font-semibold tabular-nums text-[#18181b] dark:text-[#f3f1ec]">
-                  {result.medianArrivalYr !== null ? `Yr ${result.medianArrivalYr}` : '> 50 yr'}
-                </span>
-              </div>
-              <div className="text-xs font-mono text-[#645f57] dark:text-[#9c968d] mt-1">
-                Baseline: Yr {result.baselineMedianArrivalYr.toFixed(1)}
-              </div>
-            </div>
-
-            <div>
-              <div className="text-xs text-[#645f57] dark:text-[#9c968d]">5th-Pct Early Arrival</div>
-              <div className="mt-1 flex items-baseline">
-                <span className="text-2xl font-mono font-semibold tabular-nums text-[#b07d2b] dark:text-[#fbbf24]">
-                  {result.p05EarlyArrivalYr !== null ? `Yr ${result.p05EarlyArrivalYr}` : '> 50 yr'}
-                </span>
-              </div>
-              <div className="text-xs text-[#645f57] dark:text-[#9c968d] mt-1">Tail worst-case breakthrough</div>
-            </div>
-
-            <div>
-              <div className="text-xs text-[#645f57] dark:text-[#9c968d]">P(Arrival ≤ 50 Yr)</div>
-              <div className="mt-1 flex items-baseline">
-                <span
-                  className={`text-2xl font-mono font-semibold tabular-nums ${
-                    result.probExceedWithin50Yr > 0.7
-                      ? 'text-[#9f1d35] dark:text-[#f87171]'
-                      : result.probExceedWithin50Yr > 0.35
-                      ? 'text-[#b07d2b] dark:text-[#fbbf24]'
-                      : 'text-[#0f766e] dark:text-[#34d399]'
-                  }`}
-                >
-                  {(result.probExceedWithin50Yr * 100).toFixed(1)}%
-                </span>
-              </div>
-              <div className="text-xs font-mono text-[#645f57] dark:text-[#9c968d] mt-1">
-                C_crit = {result.criterion.toFixed(3)} {site.gwUnit}
-              </div>
-            </div>
-
-            <div>
-              <div className="text-xs text-[#645f57] dark:text-[#9c968d]">Control Survival at Yr 30</div>
-              <div className="mt-1 flex items-baseline">
-                <span className="text-2xl font-mono font-semibold tabular-nums text-[#18181b] dark:text-[#f3f1ec]">
-                  {(result.series[30].controlSurvival * 100).toFixed(0)}%
-                </span>
-              </div>
-              <div className="text-xs font-mono text-[#645f57] dark:text-[#9c968d] mt-1">
-                h_I = {(params.controlDecayHazard * 100).toFixed(1)}%/yr
-              </div>
-            </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
+            <FormulaInspectorCard
+              label="Median First-Passage"
+              value={result.medianArrivalYr !== null ? `Yr ${result.medianArrivalYr}` : '> 50 yr'}
+              sublabel={`Baseline: Yr ${result.baselineMedianArrivalYr.toFixed(1)}`}
+              formulaExpr="T_arrive = inf { t >= 0 : u_P50(s_rec, t) >= C_crit(t) }"
+              inputs={[
+                { symbol: 'ΔRain', label: 'Recharge Shift', value: `${params.rainfallDeltaPct >= 0 ? '+' : ''}${(params.rainfallDeltaPct * 100).toFixed(0)}%` },
+                { symbol: 'Q_pump', label: 'Extraction', value: `${params.pumpingRateM3Day} m³/d` },
+              ]}
+              sensitivityDriver="Climate recharge delta & pump cutoff year"
+              sourceModel="Model E · POD Surrogate"
+            />
+            <FormulaInspectorCard
+              label="5th-Pct Early Arrival"
+              value={result.p05EarlyArrivalYr !== null ? `Yr ${result.p05EarlyArrivalYr}` : '> 50 yr'}
+              sublabel="Tail worst-case breakthrough"
+              valueClassName="text-[#b07d2b] dark:text-[#fbbf24]"
+              formulaExpr="T_05 = inf { t >= 0 : u_P90(s_rec, t) >= C_crit(t) }"
+              inputs={[
+                { symbol: 't_cut', label: 'Remedy Cutoff', value: `Yr ${params.remediationCutoffYr}` },
+                { symbol: 'L²_err', label: 'Surrogate Fit', value: `${result.surrogateL2ErrorPct.toFixed(1)}%` },
+              ]}
+              sensitivityDriver="Preferential high-K velocity tail"
+              sourceModel="Uncertainty Envelope"
+            />
+            <FormulaInspectorCard
+              label="P(Arrival ≤ 50 Yr)"
+              value={`${(result.probExceedWithin50Yr * 100).toFixed(1)}%`}
+              sublabel={`C_crit = ${result.criterion.toFixed(3)} ${site.gwUnit}`}
+              valueClassName={
+                result.probExceedWithin50Yr > 0.7
+                  ? 'text-[#9f1d35] dark:text-[#f87171]'
+                  : result.probExceedWithin50Yr > 0.35
+                  ? 'text-[#b07d2b] dark:text-[#fbbf24]'
+                  : 'text-[#0f766e] dark:text-[#34d399]'
+              }
+              formulaExpr="P_50 = Φ((ln u_peak − ln C_crit) / σ_log)"
+              inputs={[
+                { symbol: 'C_crit', label: 'GW Trigger', value: `${result.criterion.toFixed(3)} ${site.gwUnit}` },
+                { symbol: 'Ratchet', label: 'MCL Ratchet', value: `${(params.mclRatchetRatePctYr ?? 0).toFixed(1)}%/yr` },
+              ]}
+              sensitivityDriver="Regulatory criterion & plume rebound"
+              sourceModel="First-Passage Prob"
+            />
+            <FormulaInspectorCard
+              label="Control Survival at Yr 30"
+              value={`${(result.series[30].controlSurvival * 100).toFixed(0)}%`}
+              sublabel={`h_I = ${(params.controlDecayHazard * 100).toFixed(1)}%/yr`}
+              formulaExpr="S_I(30) = exp(−30 · h_I)"
+              inputs={[
+                { symbol: 'h_I', label: 'Decay Hazard', value: `${(params.controlDecayHazard * 100).toFixed(2)}%/yr` },
+                { symbol: 'Review', label: 'Audit Cycle', value: `${jurisdiction.reviewHorizonYears} yr` },
+              ]}
+              sensitivityDriver="Institutional cap & covenant maintenance"
+              sourceModel="Stewardship Hazard"
+            />
           </div>
         </section>
 
@@ -511,6 +518,12 @@ export const DigitalTwinModule: React.FC<DigitalTwinModuleProps> = React.memo(({
                 viewBox={`0 0 ${W} ${H1}`}
                 className="w-full h-auto min-w-[580px] select-none cursor-crosshair"
                 onMouseLeave={() => setHoveredYear(null)}
+                onMouseMove={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const sx = ((e.clientX - rect.left) / rect.width) * W;
+                  const frac = Math.max(0, Math.min(1, (sx - pad.left) / (W - pad.left - pad.right)));
+                  setHoveredYear(Math.round(frac * 50));
+                }}
               >
                 <text
                   x={pad.left}
@@ -741,6 +754,26 @@ export const DigitalTwinModule: React.FC<DigitalTwinModuleProps> = React.memo(({
                     Yr {yr}
                   </text>
                 ))}
+
+                {/* Interactive Crosshair & Floating Coordinate HUD */}
+                {hoveredYear !== null && result.series[hoveredYear] && (() => {
+                  const pt = result.series[hoveredYear];
+                  const hx = xYr(pt.year);
+                  const hy = yConc(pt.scenarioP50);
+                  const bx = Math.min(W - pad.right - 186, Math.max(pad.left + 8, hx + 10));
+                  const by = Math.max(pad.top + 6, hy - 34);
+                  return (
+                    <g pointerEvents="none">
+                      <line x1={hx} y1={pad.top} x2={hx} y2={H1 - pad.bottom} stroke={PUB_COLORS.prussian} strokeWidth={1.1} strokeDasharray="3 2" opacity={0.75} />
+                      <line x1={pad.left} y1={hy} x2={W - pad.right} y2={hy} stroke={PUB_COLORS.prussian} strokeWidth={1} strokeDasharray="3 2" opacity={0.65} />
+                      <circle cx={hx} cy={hy} r={4.5} fill={PUB_COLORS.claret} stroke="#ffffff" strokeWidth={1.5} />
+                      <rect x={bx} y={by} width={180} height={24} rx={2} fill="#18181b" fillOpacity={0.92} />
+                      <text x={bx + 90} y={by + 15} textAnchor="middle" fill="#ffffff" className="font-mono text-[9.5px]">
+                        Yr {pt.year} · P50 {pt.scenarioP50.toFixed(2)} {site.gwUnit} (P90 {pt.scenarioP90.toFixed(2)})
+                      </text>
+                    </g>
+                  );
+                })()}
               </svg>
             </div>
 
@@ -1446,6 +1479,47 @@ export const DigitalTwinModule: React.FC<DigitalTwinModuleProps> = React.memo(({
             })()}
           </div>
         </section>
+
+        {/* Embedded Surface-Water Mixing Zone & Ecological Risk Summary */}
+        {(() => {
+          const eraSnap = computeSurfaceWaterEra(site, jurisdiction, {
+            riverFlowM3s: 1.8,
+            aquiferThicknessM: 6.5,
+            plumeWidthM: 85,
+            sedimentFoc: 0.025,
+            mixingZoneLengthM: 120,
+            hardnessMgL: 90,
+          });
+          return (
+            <section className="p-4 rounded border border-[#cfc8bc] dark:border-[#2c2c2c] bg-[#faf8f4] dark:bg-[#161616] flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="font-mono text-[10px] uppercase tracking-wider text-[#0f766e] dark:text-[#2dd4bf] font-semibold">
+                  COUPLED RECEIVING-WATER MIXING ZONE &amp; BENTHIC ERA SCREENING
+                </div>
+                <div className="text-xs font-mono tabular-nums text-[#3f3a34] dark:text-[#d6d2c9] mt-0.5">
+                  DAF: <strong>{eraSnap.daf.toFixed(1)}×</strong> · Aquatic HQ:{' '}
+                  <strong className={eraSnap.aquaticHq > 1 ? 'text-[#9f1d35]' : 'text-[#0f766e]'}>
+                    {eraSnap.aquaticHq.toFixed(2)}
+                  </strong>{' '}
+                  · Benthic HQ:{' '}
+                  <strong className={eraSnap.benthicHq > 1 ? 'text-[#9f1d35]' : 'text-[#0f766e]'}>
+                    {eraSnap.benthicHq.toFixed(2)}
+                  </strong>{' '}
+                  · Verdict: <strong>{eraSnap.complianceStatus}</strong>
+                </div>
+              </div>
+              {onOpenFieldRisk && (
+                <button
+                  type="button"
+                  onClick={() => onOpenFieldRisk('era')}
+                  className="px-3 py-1.5 rounded text-xs font-semibold bg-[#0f766e] hover:bg-[#115e59] text-white transition-colors whitespace-nowrap shrink-0"
+                >
+                  Open Surface-Water ERA →
+                </button>
+              )}
+            </section>
+          );
+        })()}
       </div>
     </div>
   );

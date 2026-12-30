@@ -76,7 +76,7 @@ function pdfSafe(text: string): string {
     .replace(/[^\x20-\x7E]/g, '');
 }
 
-export function downloadStatutoryAuditPdf(params: AuditPdfExportParams): void {
+function buildStatutoryAuditPdfDoc(params: AuditPdfExportParams): { doc: jsPDF; filename: string } {
   const {
     site,
     jurisdiction,
@@ -554,5 +554,19 @@ export function downloadStatutoryAuditPdf(params: AuditPdfExportParams): void {
     .toLowerCase()
     .replace(/[^a-z0-9_-]+/g, '_')
     .replace(/^_+|_+$/g, '');
-  doc.save(`${safeSlug || site.code.toLowerCase()}_statutory_audit_dossier.pdf`);
+  const filename = `${safeSlug || site.code.toLowerCase()}_statutory_audit_dossier.pdf`;
+  return { doc, filename };
+}
+
+export function buildStatutoryAuditPdfBlob(params: AuditPdfExportParams): {
+  blob: Blob;
+  filename: string;
+} {
+  const { doc, filename } = buildStatutoryAuditPdfDoc(params);
+  return { blob: doc.output('blob'), filename };
+}
+
+export function downloadStatutoryAuditPdf(params: AuditPdfExportParams): void {
+  const { doc, filename } = buildStatutoryAuditPdfDoc(params);
+  doc.save(filename);
 }

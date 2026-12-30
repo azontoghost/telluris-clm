@@ -8,24 +8,22 @@ on:
 jobs:
   publish-pypi:
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Build and publish telluris Python package
+      - name: Build telluris-clm Python distributions
         working-directory: packages/telluris-python
-        env:
-          TWINE_USERNAME: __token__
-          TWINE_PASSWORD: ${{ secrets.PYPI_API_TOKEN }}
         run: |
-          if [ -z "$TWINE_PASSWORD" ]; then
-            echo "PYPI_API_TOKEN not configured; skipping PyPI upload."
-            exit 0
-          fi
-          python -m pip install --upgrade pip build twine
+          python -m pip install --upgrade pip build
           python -m build
-          twine upload dist/*
+      - name: Publish telluris-clm to PyPI via Trusted Publishing
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: packages/telluris-python/dist/
 
   publish-crates:
     runs-on: ubuntu-latest

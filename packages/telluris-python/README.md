@@ -1,8 +1,13 @@
-# `telluris`
+# `telluris-clm`
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25755474.svg)](https://doi.org/10.5281/zenodo.25755474)
 
-Python statistical, conformal certification, and reactive transport companion package for **Telluris CLM v4.1.1**.
+Python statistical, conformal certification, and reactive transport companion package (`import telluris`) for **Telluris CLM v4.1.1**.
+
+## Installation
+```bash
+pip install telluris-clm
+```
 
 ## Features
 - **Left-Censored Tobit Log-Likelihood (`telluris.tobit`):** Exact normal PDF/CDF left-censored likelihood matching TypeScript, R, and Rust (`telluris_wasm`) parity vectors.

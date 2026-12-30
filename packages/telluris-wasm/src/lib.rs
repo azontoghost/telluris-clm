@@ -492,6 +492,223 @@ pub fn run_coupled_3d_decay_chain_fvm(
     }
 }
 
+pub struct AdaptiveMesh3DSummary {
+    pub initial_cells: usize,
+    pub refined_cells: usize,
+    pub split_events: usize,
+    pub peak_conc: f64,
+    pub receptor_conc: f64,
+    pub total_mass: f64,
+    pub prb_mass_degraded: f64,
+    pub mass_balance_rel_err: f64,
+}
+
+/// Dynamic Adaptive Mesh Refinement (AMR) over a 3D faulted unstructured mesh:
+/// runs a coarse half-horizon, splits high-gradient plume front cells into two half-volume
+/// sub-cells conserving exact solute mass, and finishes the second half-horizon.
+#[allow(clippy::too_many_arguments)]
+pub fn run_dynamic_amr_3d_fvm(
+    nx: usize,
+    ny: usize,
+    nz: usize,
+    velocity_x: f64,
+    dispersion: f64,
+    freundlich_kf: f64,
+    freundlich_n: f64,
+    prb_rate_yr: f64,
+    grad_threshold: f64,
+    years: f64,
+) -> AdaptiveMesh3DSummary {
+    let mut mesh = build_unstructured_3d_fault_mesh(nx, ny, nz);
+    let initial_cells = mesh.len();
+    let v_x = velocity_x.max(0.5);
+    let disp = dispersion.max(0.2);
+    let kf = freundlich_kf.max(0.0);
+    let fn_exp = freundlich_n.clamp(0.5, 1.2);
+    let prb_rate = prb_rate_yr.max(0.0);
+    let grad_thresh = grad_threshold.max(0.05);
+    let total_time = years.max(0.2);
+
+    let mut c = vec![0.0_f64; initial_cells];
+    let mut initial_mass = 0.0;
+    for (i, cell) in mesh.iter().enumerate() {
+        if cell.is_source {
+            c[i] = 100.0;
+            initial_mass += 100.0 * cell.volume;
+        }
+    }
+    let mut prb_mass_degraded = 0.0;
+
+    let step_phase = |mesh_ref: &[Mesh3DCell], conc: &mut Vec<f64>, horizon: f64, prb_acc: &mut f64| {
+        let n = mesh_ref.len();
+        let mut max_rate = 1e-6_f64;
+        for cell in mesh_ref {
+            let mut out_rate = if cell.is_prb { prb_rate } else { 0.0 };
+            for &(_j, area, dist) in &cell.neighbors {
+                out_rate += (v_x * area + disp * area / dist) / cell.volume;
+            }
+            if out_rate > max_rate {
+                max_rate = out_rate;
+            }
+        }
+        let dt = (0.28 / max_rate).min(0.04);
+        let steps = (horizon / dt).ceil().max(1.0) as usize;
+        let step_dt = horizon / (steps as f64);
+        let mut c_next = vec![0.0_f64; n];
+
+        for _ in 0..steps {
+            for i in 0..n {
+                let cell = &mesh_ref[i];
+                let ci = conc[i];
+                let mut flux_sum = 0.0;
+                for &(j, area, dist) in &cell.neighbors {
+                    let cj = conc[j];
+                    let n_x = (mesh_ref[j].cx - cell.cx) / dist;
+                    let v_n = v_x * n_x;
+                    let adv = if v_n >= 0.0 { v_n * ci } else { v_n * cj };
+                    let diff = disp * (cj - ci) / dist;
+                    flux_sum += (diff - adv) * area;
+                }
+                let sink = if cell.is_prb { prb_rate * ci } else { 0.0 };
+                let r_factor = 1.0 + 1.65 * kf * fn_exp * ci.max(0.05).powf(fn_exp - 1.0);
+                c_next[i] = (ci + (step_dt / r_factor) * (flux_sum / cell.volume - sink)).max(0.0);
+                if cell.is_prb {
+                    *prb_acc += (step_dt / r_factor) * sink * cell.volume;
+                }
+            }
+            std::mem::swap(conc, &mut c_next);
+        }
+    };
+
+    step_phase(&mesh, &mut c, total_time * 0.5, &mut prb_mass_degraded);
+
+    // Dynamic gradient-triggered AMR cell splitting preserving volume and solute mass
+    let mut split_events = 0_usize;
+    let base_vol = mesh[0].volume;
+    let pre_split_n = mesh.len();
+    for i in 0..pre_split_n {
+        let mut max_grad = 0.0_f64;
+        for &(j, _area, dist) in &mesh[i].neighbors {
+            let g = (c[j] - c[i]).abs() / dist;
+            if g > max_grad {
+                max_grad = g;
+            }
+        }
+        if max_grad > grad_thresh && mesh[i].volume > base_vol * 0.4 {
+            split_events += 1;
+            let half_vol = mesh[i].volume * 0.5;
+            mesh[i].volume = half_vol;
+            let new_idx = mesh.len();
+            let sub_dist = 10.0;
+            let sub_area = half_vol / (sub_dist * 2.0);
+            let new_cell = Mesh3DCell {
+                cx: mesh[i].cx + sub_dist * 0.5,
+                cy: mesh[i].cy,
+                cz: mesh[i].cz,
+                volume: half_vol,
+                is_source: false,
+                is_prb: mesh[i].is_prb,
+                is_receptor: mesh[i].is_receptor,
+                neighbors: vec![(i, sub_area, sub_dist)],
+            };
+            mesh[i].neighbors.push((new_idx, sub_area, sub_dist));
+            mesh.push(new_cell);
+            c.push(c[i]);
+        }
+    }
+
+    step_phase(&mesh, &mut c, total_time * 0.5, &mut prb_mass_degraded);
+
+    let mut peak_conc = 0.0_f64;
+    let mut total_mass = 0.0_f64;
+    let mut receptor_conc = 0.0_f64;
+    for (i, cell) in mesh.iter().enumerate() {
+        if c[i] > peak_conc {
+            peak_conc = c[i];
+        }
+        total_mass += c[i] * cell.volume;
+        if cell.is_receptor {
+            receptor_conc = c[i];
+        }
+    }
+    let accounted = total_mass + prb_mass_degraded;
+    let mass_balance_rel_err = if initial_mass > 0.0 {
+        (accounted - initial_mass).abs() / initial_mass
+    } else {
+        0.0
+    };
+
+    AdaptiveMesh3DSummary {
+        initial_cells,
+        refined_cells: mesh.len(),
+        split_events,
+        peak_conc,
+        receptor_conc,
+        total_mass,
+        prb_mass_degraded,
+        mass_balance_rel_err,
+    }
+}
+
+pub struct IsothermUq3DSummary {
+    pub n_draws: usize,
+    pub receptor_p05: f64,
+    pub receptor_p50: f64,
+    pub receptor_p95: f64,
+    pub mass_p05: f64,
+    pub mass_p50: f64,
+    pub mass_p95: f64,
+}
+
+/// Propagates an ensemble of Freundlich (K_f, n) sorption isotherm draws through the
+/// unstructured 3D faulted FVM solver and computes P05/P50/P95 breakthrough quantiles.
+#[allow(clippy::too_many_arguments)]
+pub fn run_isotherm_uq_3d_fvm(
+    nx: usize,
+    ny: usize,
+    nz: usize,
+    kf_samples: &[f64],
+    n_samples: &[f64],
+    velocity_x: f64,
+    dispersion: f64,
+    prb_rate_yr: f64,
+    years: f64,
+) -> IsothermUq3DSummary {
+    let mesh = build_unstructured_3d_fault_mesh(nx, ny, nz);
+    let m = kf_samples.len().min(n_samples.len()).max(1);
+    let mut rec_vals = Vec::with_capacity(m);
+    let mut mass_vals = Vec::with_capacity(m);
+    for i in 0..m {
+        let res = run_unstructured_3d_transport(
+            &mesh,
+            velocity_x,
+            dispersion,
+            kf_samples[i],
+            n_samples[i],
+            prb_rate_yr,
+            years,
+        );
+        rec_vals.push(res.receptor_conc);
+        mass_vals.push(res.total_mass);
+    }
+    rec_vals.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    mass_vals.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    let q = |arr: &[f64], p: f64| -> f64 {
+        let idx = ((arr.len() - 1) as f64 * p).floor() as usize;
+        arr[idx.min(arr.len() - 1)]
+    };
+
+    IsothermUq3DSummary {
+        n_draws: m,
+        receptor_p05: q(&rec_vals, 0.05),
+        receptor_p50: q(&rec_vals, 0.50),
+        receptor_p95: q(&rec_vals, 0.95),
+        mass_p05: q(&mass_vals, 0.05),
+        mass_p50: q(&mass_vals, 0.50),
+        mass_p95: q(&mass_vals, 0.95),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -569,5 +786,23 @@ mod tests {
             3.0,
         );
         assert!(res.mass_balance_rel_err < 1e-9, "rel_err={}", res.mass_balance_rel_err);
+    }
+
+    #[test]
+    fn test_dynamic_amr_3d_fvm_refinement_and_mass_conservation() {
+        let res = run_dynamic_amr_3d_fvm(10, 6, 3, 12.0, 5.0, 0.0, 1.0, 0.0, 0.4, 3.0);
+        assert!(res.split_events > 0, "expected AMR splits");
+        assert!(res.refined_cells > res.initial_cells);
+        assert!(res.mass_balance_rel_err < 1e-6, "rel_err={}", res.mass_balance_rel_err);
+    }
+
+    #[test]
+    fn test_isotherm_uq_3d_fvm_monotonic_quantiles() {
+        let kfs = [0.15, 0.25, 0.40, 0.60, 0.85];
+        let ns = [0.75, 0.82, 0.88, 0.94, 1.02];
+        let res = run_isotherm_uq_3d_fvm(10, 6, 3, &kfs, &ns, 16.0, 6.0, 1.2, 4.0);
+        assert_eq!(res.n_draws, 5);
+        assert!(res.receptor_p05 <= res.receptor_p50 && res.receptor_p50 <= res.receptor_p95);
+        assert!(res.mass_p05 <= res.mass_p50 && res.mass_p50 <= res.mass_p95);
     }
 }

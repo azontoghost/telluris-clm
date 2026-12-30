@@ -38,6 +38,15 @@ import {
   encodeScenarioPermalink,
 } from '../src/utils/permalinkCodec';
 import {
+  propagateIsothermUncertaintyTo3dFvm,
+  runDynamicAmr3dFvm,
+  runHeterogeneousFederatedScoring,
+} from '../src/models/nextGenAcceleration';
+import {
+  GEOCHEM_SPECIATION_WGSL,
+  runWebGpuGeochemSpeciation,
+} from '../src/utils/webgpuSpeciation';
+import {
   computeSpatialConformalMap,
   runMultiPfasCoTransport,
 } from '../src/models/spatialConformalAndMixture';
@@ -585,4 +594,53 @@ test('28. Shareable Permalink Codec: lossless round-trip and malformed hash safe
   assert.equal(decoded?.jurisdictionId, 'us_epa');
   assert.equal(decoded?.module, 'spde');
   assert.equal(decodeScenarioPermalink('#s=!!!invalid!!!'), null);
+});
+
+test('29. Heterogeneous Federated Scoring: cross-jurisdiction studentized scores yield valid ESS and coverage', () => {
+  const res = runHeterogeneousFederatedScoring({
+    targetSiteId: 'site_afff_pfas',
+    alpha: 0.05,
+    privacyEpsilonDp: 2.5,
+  });
+  assert.ok(res.effectiveSampleSize > 10 && res.effectiveSampleSize <= res.pooledSketches);
+  assert.ok(Number.isFinite(res.heterogeneousWeightedQuantile));
+  assert.ok(res.weightedEmpiricalCoverage >= 0.85);
+});
+
+test('30. Dynamic AMR 3D FVM: splits high-gradient cells while conserving mass', () => {
+  const res = runDynamicAmr3dFvm({
+    nx: 10,
+    ny: 6,
+    nz: 3,
+    prbRateYr: 0.0,
+    gradThreshold: 0.4,
+    years: 3.0,
+  });
+  assert.ok(res.splitEvents > 0);
+  assert.ok(res.refinedCells > res.initialCells);
+  assert.ok(res.massBalanceRelErr < 1e-6);
+});
+
+test('31. WebGPU WGSL Geochem Speciation: valid compute shader and exact phase mass balance', async () => {
+  assert.ok(GEOCHEM_SPECIATION_WGSL.includes('@compute @workgroup_size(64)'));
+  const res = await runWebGpuGeochemSpeciation({
+    gridCells: 128,
+    totalConcUgL: 45,
+    docMgL: 6.5,
+    foc: 0.012,
+    airWaterSaturation: 0.35,
+    freundlichKf: 0.42,
+    freundlichN: 0.85,
+  });
+  assert.ok(res.wgslShaderLines > 20);
+  assert.ok(res.maxMassBalanceErr < 1e-6);
+  assert.ok(res.meanRetardation >= 1.0);
+});
+
+test('32. Kf Isotherm Uncertainty Propagation: ordered P05 <= P50 <= P95 3D FVM quantiles', () => {
+  const res = propagateIsothermUncertaintyTo3dFvm({ nDraws: 10, years: 3 });
+  assert.equal(res.nDraws, 10);
+  assert.ok(res.fittedKf > 0 && res.fittedN > 0);
+  assert.ok(res.deepBreakthroughP05 <= res.deepBreakthroughP50 && res.deepBreakthroughP50 <= res.deepBreakthroughP95);
+  assert.ok(res.perchedMassP05 <= res.perchedMassP50 && res.perchedMassP50 <= res.perchedMassP95);
 });

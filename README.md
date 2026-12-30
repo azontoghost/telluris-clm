@@ -3,6 +3,7 @@
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25755474.svg)](https://doi.org/10.5281/zenodo.25755474)
 [![Concept DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25755473.svg)](https://doi.org/10.5281/zenodo.25755473)
 [![crates.io](https://img.shields.io/crates/v/telluris_wasm.svg)](https://crates.io/crates/telluris_wasm)
+[![PyPI](https://img.shields.io/pypi/v/telluris-clm.svg)](https://pypi.org/project/telluris-clm/)
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/azontoghost/telluris-clm/blob/main/notebooks/Telluris_CLM_Reproducibility.ipynb)
 
 **Causal-Stochastic Contaminated Land Decision Science Workbench & Polyglot Scientific Suite**

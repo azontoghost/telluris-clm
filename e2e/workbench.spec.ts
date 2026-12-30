@@ -14,10 +14,8 @@ test.describe('Telluris CLM Workbench E2E & Visual Regression', () => {
       'Home',
       'Field & Risk',
       'Subsurface 3D',
-      'Compliance & Risk',
-      'Spatial & Plume',
-      'Engineering & Stewardship',
-      'Frontier & Nexus',
+      'Remediation',
+      'Frontier',
     ]) {
       await expect(page.getByRole('button', { name: label }).first()).toBeVisible();
     }
@@ -29,19 +27,19 @@ test.describe('Telluris CLM Workbench E2E & Visual Regression', () => {
     page.on('pageerror', (err) => errors.push(err.message));
 
     await page.goto('/');
-    await page.getByRole('button', { name: 'Compliance & Risk' }).first().click();
+    await page.getByRole('button', { name: 'Field & Risk' }).first().click();
     await page.getByRole('button', { name: /Model A · Notice Econometrics/ }).first().click();
     await expect(page.locator('main')).toBeVisible();
 
-    await page.getByRole('button', { name: 'Frontier & Nexus' }).first().click();
+    await page.getByRole('button', { name: 'Frontier' }).first().click();
     await page.getByRole('button', { name: /Frontier Lab · Conformal/ }).first().click();
     await expect(page.getByRole('button', { name: 'Conformal Cert' })).toBeVisible();
 
-    await page.getByRole('button', { name: 'Frontier & Nexus' }).first().click();
+    await page.getByRole('button', { name: 'Frontier' }).first().click();
     await page.getByRole('button', { name: /Nexus v2 · Decision Studio/ }).first().click();
     await expect(page.getByText('Live Data & WQP')).toBeVisible();
 
-    await page.getByRole('button', { name: 'Spatial & Plume' }).first().click();
+    await page.getByRole('button', { name: 'Subsurface 3D' }).first().click();
     await page.getByRole('button', { name: /Natural Earth Global Atlas/ }).first().click();
     await expect(page.locator('main svg:visible').first()).toBeVisible();
 

@@ -8,7 +8,7 @@ test.describe('Telluris CLM Workbench E2E & Visual Regression', () => {
     await page.goto('/');
     await expect(page.getByText('Telluris CLM').first()).toBeVisible();
     await expect(page.getByRole('button', { name: 'Tools', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Export Kit' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Export Hub' })).toBeVisible();
 
     for (const label of [
       'Home',

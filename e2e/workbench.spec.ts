@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 test.describe('Telluris CLM Workbench E2E & Visual Regression', () => {
-  test('1. Boots cleanly with 2-bar header, 8 module pills, and zero page errors', async ({ page }) => {
+  test('1. Boots cleanly with header, pillar navigation, and zero page errors', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (err) => errors.push(err.message));
 
@@ -11,14 +11,13 @@ test.describe('Telluris CLM Workbench E2E & Visual Regression', () => {
     await expect(page.getByRole('button', { name: 'Export Kit' })).toBeVisible();
 
     for (const label of [
-      'Econometrics',
-      'Spatial SPDE',
-      'Reuse CVaR',
-      'Causal CSM',
-      'Digital Twin',
-      'Frontier Lab',
-      'Nexus v2',
-      'Atlas',
+      'Home',
+      'Field & Risk',
+      'Subsurface 3D',
+      'Compliance & Risk',
+      'Spatial & Plume',
+      'Engineering & Stewardship',
+      'Frontier & Nexus',
     ]) {
       await expect(page.getByRole('button', { name: label }).first()).toBeVisible();
     }
@@ -30,16 +29,20 @@ test.describe('Telluris CLM Workbench E2E & Visual Regression', () => {
     page.on('pageerror', (err) => errors.push(err.message));
 
     await page.goto('/');
-    await page.getByRole('button', { name: 'Econometrics' }).first().click();
+    await page.getByRole('button', { name: 'Compliance & Risk' }).first().click();
+    await page.getByRole('button', { name: /Model A · Notice Econometrics/ }).first().click();
     await expect(page.locator('main')).toBeVisible();
 
-    await page.getByRole('button', { name: 'Frontier Lab' }).first().click();
+    await page.getByRole('button', { name: 'Frontier & Nexus' }).first().click();
+    await page.getByRole('button', { name: /Frontier Lab · Conformal/ }).first().click();
     await expect(page.getByRole('button', { name: 'Conformal Cert' })).toBeVisible();
 
-    await page.getByRole('button', { name: 'Nexus v2' }).first().click();
+    await page.getByRole('button', { name: 'Frontier & Nexus' }).first().click();
+    await page.getByRole('button', { name: /Nexus v2 · Decision Studio/ }).first().click();
     await expect(page.getByText('Live Data & WQP')).toBeVisible();
 
-    await page.getByRole('button', { name: 'Atlas' }).first().click();
+    await page.getByRole('button', { name: 'Spatial & Plume' }).first().click();
+    await page.getByRole('button', { name: /Natural Earth Global Atlas/ }).first().click();
     await expect(page.locator('main svg:visible').first()).toBeVisible();
 
     expect(errors).toEqual([]);

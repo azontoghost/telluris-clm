@@ -113,6 +113,46 @@ const LabEddQaModal = lazy(() =>
     default: m.LabEddQaModal,
   }))
 );
+const SiteTimelineModal = lazy(() =>
+  import('./components/SiteTimelineModal').then((m) => ({
+    default: m.SiteTimelineModal,
+  }))
+);
+const SplitCompareModal = lazy(() =>
+  import('./components/SplitCompareModal').then((m) => ({
+    default: m.SplitCompareModal,
+  }))
+);
+const UnifiedExportHubModal = lazy(() =>
+  import('./components/UnifiedExportHubModal').then((m) => ({
+    default: m.UnifiedExportHubModal,
+  }))
+);
+const KeyboardShortcutsModal = lazy(() =>
+  import('./components/KeyboardShortcutsModal').then((m) => ({
+    default: m.KeyboardShortcutsModal,
+  }))
+);
+const HhraMcdaStudioModal = lazy(() =>
+  import('./components/HhraMcdaStudioModal').then((m) => ({
+    default: m.HhraMcdaStudioModal,
+  }))
+);
+const FieldOpsPlannerModal = lazy(() =>
+  import('./components/FieldOpsPlannerModal').then((m) => ({
+    default: m.FieldOpsPlannerModal,
+  }))
+);
+const ToolsDrawerModal = lazy(() =>
+  import('./components/ToolsDrawerModal').then((m) => ({
+    default: m.ToolsDrawerModal,
+  }))
+);
+const ModuleReviewDrawer = lazy(() =>
+  import('./components/ModuleReviewDrawer').then((m) => ({
+    default: m.ModuleReviewDrawer,
+  }))
+);
 
 import type { FirmTemplate } from './components/MultiJurisdictionBatchModal';
 import type { InverseDesignResult } from './models/novelDecisionEngine';
@@ -152,34 +192,55 @@ import {
   NarrativePreset,
   NarrativePresetId,
 } from './utils/reproducibility';
-import { decodeScenarioPermalink, encodeScenarioPermalink } from './utils/permalinkCodec';
+import { decodeScenarioPermalink, encodeScenarioPermalink, ShareableCallout } from './utils/permalinkCodec';
+import {
+  ClientCalloutPin,
+  loadClientCallouts,
+  loadFirmBranding,
+  saveClientCallouts,
+  saveFirmBranding,
+} from './utils/brandingStore';
 import {
   Activity,
+  ArrowLeftRight,
   BookOpenCheck,
   Briefcase,
   Calculator,
   Check,
+  CheckSquare,
   ChevronDown,
+  ChevronRight,
+  ClipboardList,
   Cloud,
+  Columns2,
   Command,
   Compass,
   Database,
+  Eye,
   FileCheck2,
+  FileSpreadsheet,
   FlaskConical,
   FolderUp,
   GitBranch,
   GitCompare,
   Globe2,
   GraduationCap,
+  HeartPulse,
+  History,
+  Keyboard,
   Link2,
   Lock,
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
+  Pin,
+  Plus,
   Redo2,
   Save,
   ShieldCheck,
   Sun,
+  Tablet,
+  Trash2,
   Undo2,
   Unlock,
   Upload,
@@ -200,6 +261,79 @@ const NAV_ITEMS: { id: ActiveModuleId; label: string }[] = [
   { id: 'frontier', label: 'Frontier Lab' },
   { id: 'nexus', label: 'Nexus v2' },
   { id: 'portfolio', label: 'Atlas' },
+];
+
+type PillarId = 'compliance' | 'spatial' | 'stewardship' | 'frontier';
+
+const NAV_PILLARS: {
+  id: PillarId;
+  label: string;
+  items: { id: ActiveModuleId; label: string; subtitle: string }[];
+}[] = [
+  {
+    id: 'compliance',
+    label: 'Compliance & Risk',
+    items: [
+      {
+        id: 'econometrics',
+        label: 'Model A · Notice Econometrics',
+        subtitle: 'Tobit-CF event study & <LOR censoring bias recovery',
+      },
+      {
+        id: 'cvar',
+        label: 'Model C · Reuse DRO-CVaR & EVSI',
+        subtitle: 'Stockpile routing, Wasserstein tail risk & value of sampling',
+      },
+    ],
+  },
+  {
+    id: 'spatial',
+    label: 'Spatial & Plume',
+    items: [
+      {
+        id: 'spde',
+        label: 'Model B · Spatial SPDE & GIS',
+        subtitle: 'Anisotropic plume kriging, variogram fit, PRBs & GeoJSON',
+      },
+      {
+        id: 'portfolio',
+        label: 'Natural Earth Global Atlas',
+        subtitle: '9 benchmark sites across 6 continents & 7 rule graphs',
+      },
+    ],
+  },
+  {
+    id: 'stewardship',
+    label: 'Stewardship & Causal',
+    items: [
+      {
+        id: 'csm',
+        label: 'Model D · Causal CSM',
+        subtitle: 'Exact 2⁴ Shapley source-pathway-receptor attribution',
+      },
+      {
+        id: 'twin',
+        label: 'Model E · 50-Yr Digital Twin',
+        subtitle: 'Animated breakthrough playback, Sobol indices & stopping rules',
+      },
+    ],
+  },
+  {
+    id: 'frontier',
+    label: 'Frontier & Nexus',
+    items: [
+      {
+        id: 'frontier',
+        label: 'Frontier Lab · Conformal & Federated',
+        subtitle: 'Split-conformal, covariate-shift DP federation & 3D transport',
+      },
+      {
+        id: 'nexus',
+        label: 'Nexus v2 · Decision Studio',
+        subtitle: 'Inverse design, multi-site portfolio & copilot synthesis',
+      },
+    ],
+  },
 ];
 
 const VALID_MODULES: ActiveModuleId[] = [
@@ -233,6 +367,8 @@ function parseInitialQuery(): {
   presetId: NarrativePresetId;
   readOnly: boolean;
   auditReadings: string | null;
+  sharedBranding?: { firmName?: string; projectRef?: string; brandAccent?: string };
+  sharedCallouts?: ShareableCallout[];
 } {
   if (typeof window === 'undefined') {
     return {
@@ -250,7 +386,7 @@ function parseInitialQuery(): {
   const qSite = (hashState?.siteId ?? sp.get('site')) as BenchmarkSiteId | null;
   const qJur = (hashState?.jurisdictionId ?? sp.get('jur')) as JurisdictionId | null;
   const qPreset = (hashState?.presetId ?? sp.get('preset')) as NarrativePresetId | null;
-  const readOnly = sp.get('view') === 'readonly';
+  const readOnly = Boolean(hashState?.readOnly) || sp.get('view') === 'readonly';
   const rawAudit = sp.get('audit');
   let auditReadings: string | null = null;
   if (rawAudit) {
@@ -267,7 +403,23 @@ function parseInitialQuery(): {
   const presetId =
     qPreset && NARRATIVE_PRESETS.some((p) => p.id === qPreset) ? qPreset : 'baseline';
 
-  return { module, siteId, jurisdictionId, presetId, readOnly, auditReadings };
+  return {
+    module,
+    siteId,
+    jurisdictionId,
+    presetId,
+    readOnly,
+    auditReadings,
+    sharedBranding:
+      hashState?.firmName || hashState?.projectRef || hashState?.brandAccent
+        ? {
+            firmName: hashState.firmName,
+            projectRef: hashState.projectRef,
+            brandAccent: hashState.brandAccent,
+          }
+        : undefined,
+    sharedCallouts: Array.isArray(hashState?.callouts) ? hashState.callouts : undefined,
+  };
 }
 
 interface WorkbenchHistorySnapshot {
@@ -310,6 +462,39 @@ export default function App() {
   const [matrixStudioOpen, setMatrixStudioOpen] = useState(false);
   const [wizardOpen, setWizardOpen] = useState(false);
   const [labQaOpen, setLabQaOpen] = useState(false);
+  const [timelineOpen, setTimelineOpen] = useState(false);
+  const [splitCompareOpen, setSplitCompareOpen] = useState(false);
+  const [exportHubOpen, setExportHubOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [hhraMcdaOpen, setHhraMcdaOpen] = useState(false);
+  const [fieldOpsOpen, setFieldOpsOpen] = useState(false);
+  const [reviewLogOpen, setReviewLogOpen] = useState(false);
+  const [mobileOpenPillar, setMobileOpenPillar] = useState<PillarId | null>(null);
+  const [clientCallouts, setClientCallouts] = useState<ClientCalloutPin[]>(() => {
+    const stored = loadClientCallouts();
+    if (initial.sharedCallouts && initial.sharedCallouts.length > 0) {
+      return initial.sharedCallouts.slice(0, 8).map((c, i) => ({
+        id: `shared-${i}`,
+        title: c.title,
+        body: c.body,
+        module: c.module ?? initial.module,
+        createdAt: new Date().toISOString().slice(0, 10),
+      }));
+    }
+    return stored;
+  });
+  const [calloutFormOpen, setCalloutFormOpen] = useState(false);
+  const [newCalloutTitle, setNewCalloutTitle] = useState('');
+  const [newCalloutBody, setNewCalloutBody] = useState('');
+  const [fieldMode, setFieldMode] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.localStorage.getItem('telluris_field_mode') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [openPillar, setOpenPillar] = useState<PillarId | null>(null);
   const [railsCollapsed, setRailsCollapsed] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
@@ -318,8 +503,26 @@ export default function App() {
   const [isDraggingFile, setIsDraggingFile] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const toolsRef = useRef<HTMLDivElement | null>(null);
+  const navRef = useRef<HTMLElement | null>(null);
   const bundleInputRef = useRef<HTMLInputElement | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
+
+  // Hydrate shared firm branding from permalink if present
+  useEffect(() => {
+    if (!initial.sharedBranding) return;
+    const current = loadFirmBranding();
+    saveFirmBranding({
+      ...current,
+      firmName: initial.sharedBranding.firmName ?? current.firmName,
+      projectRef: initial.sharedBranding.projectRef ?? current.projectRef,
+      brandAccent: initial.sharedBranding.brandAccent ?? current.brandAccent,
+    });
+  }, [initial.sharedBranding]);
+
+  // Persist pinned client callouts to localStorage
+  useEffect(() => {
+    saveClientCallouts(clientCallouts);
+  }, [clientCallouts]);
 
   // Undo / Redo history stack for rapid counterfactual exploration
   const [historyPast, setHistoryPast] = useState<WorkbenchHistorySnapshot[]>([]);
@@ -381,14 +584,16 @@ export default function App() {
   const displayedModule = activeModule;
 
   useEffect(() => {
-    if (!toolsOpen) return;
+    if (!openPillar) return;
     const onDocClick = (e: MouseEvent) => {
-      if (toolsRef.current && !toolsRef.current.contains(e.target as Node)) {
-        setToolsOpen(false);
+      if (openPillar && navRef.current && !navRef.current.contains(e.target as Node)) {
+        setOpenPillar(null);
       }
     };
     const onEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setToolsOpen(false);
+      if (e.key === 'Escape') {
+        setOpenPillar(null);
+      }
     };
     document.addEventListener('mousedown', onDocClick);
     document.addEventListener('keydown', onEsc);
@@ -396,7 +601,19 @@ export default function App() {
       document.removeEventListener('mousedown', onDocClick);
       document.removeEventListener('keydown', onEsc);
     };
-  }, [toolsOpen]);
+  }, [openPillar]);
+
+  const toggleFieldMode = useCallback(() => {
+    setFieldMode((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('telluris_field_mode', String(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  }, []);
   const [authUser, setAuthUser] = useState<User | null>(null);
 
   const [theme, setTheme] = useState<ThemeMode>(() => {
@@ -546,6 +763,12 @@ export default function App() {
         } else {
           handleUndo();
         }
+      } else if (!isEditing && e.ctrlKey && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        handleRedo();
+      } else if (!isEditing && !e.metaKey && !e.ctrlKey && !e.altKey && e.key === '?') {
+        e.preventDefault();
+        setShortcutsOpen((v) => !v);
       } else if (!isEditing && !e.metaKey && !e.ctrlKey && !e.altKey && /^[1-9]$/.test(e.key)) {
         const idx = Number(e.key) - 1;
         if (NAV_ITEMS[idx]) {
@@ -827,6 +1050,7 @@ export default function App() {
     return {
       cvar,
       evsi,
+      twin,
       metrics: {
         directCost: cvar.currentNode.directCostAud,
         cvar95: cvar.currentNode.cvarAud,
@@ -840,11 +1064,100 @@ export default function App() {
     };
   }, [coupledSite, jurisdiction, activePreset, cascadeState.gwSeriesOverride]);
 
-  const needsSnapshot = showDiffBar || cloudDrawerOpen || outputModalOpen;
+  const needsSnapshot = showDiffBar || cloudDrawerOpen || outputModalOpen || exportHubOpen;
   const activeSnapshot = useMemo(
     () => (needsSnapshot ? computeActiveSnapshot() : null),
     [needsSnapshot, computeActiveSnapshot]
   );
+
+  const handleCopyBrandedPermalink = useCallback(
+    (forceReadOnly?: boolean) => {
+      if (typeof window === 'undefined') return;
+      const branding = loadFirmBranding(site.code);
+      const hash = encodeScenarioPermalink({
+        siteId,
+        jurisdictionId,
+        module: activeModule,
+        presetId,
+        personaMode: forceReadOnly ? 'executive' : personaMode,
+        firmName: branding.firmName,
+        projectRef: branding.projectRef,
+        brandAccent: branding.brandAccent,
+        readOnly: forceReadOnly ?? isReadOnlyView,
+        callouts: clientCallouts.slice(0, 6).map((c) => ({
+          title: c.title,
+          body: c.body,
+          module: c.module,
+        })),
+      });
+      const url = `${window.location.origin}${window.location.pathname}${hash}`;
+      window.history.replaceState(null, '', hash);
+      navigator.clipboard?.writeText(url).catch(() => {});
+      setLinkCopied(true);
+      setCopiedLink(true);
+      showToast(
+        forceReadOnly
+          ? 'Copied branded Client Briefing link with pinned callouts.'
+          : 'Copied shareable branded scenario permalink.'
+      );
+      window.setTimeout(() => {
+        setLinkCopied(false);
+        setCopiedLink(false);
+      }, 2000);
+    },
+    [site.code, siteId, jurisdictionId, activeModule, presetId, personaMode, isReadOnlyView, clientCallouts, showToast]
+  );
+
+  // Active pillar + sibling module lookup for the breadcrumb quick-switch strip
+  const activePillarMeta = useMemo(() => {
+    for (const pillar of NAV_PILLARS) {
+      const idx = pillar.items.findIndex((i) => i.id === displayedModule);
+      if (idx !== -1) {
+        const current = pillar.items[idx];
+        const sibling = pillar.items.find((i) => i.id !== displayedModule) ?? null;
+        return { pillar, current, sibling };
+      }
+    }
+    return null;
+  }, [displayedModule]);
+
+  // Fast cached CVaR check for live Bar 2 parameter delta badge across site / rule-graph / preset shifts
+  const liveDeltaMetrics = useMemo(() => {
+    const gamma = activePreset.overrides?.riskAversionGamma ?? 0.6;
+    const cvar = solveCvarReuse(coupledSite, jurisdiction, {
+      volumeScale: 1.0,
+      riskAversionGamma: gamma,
+      alpha: 0.95,
+      lorMultiplier: activePreset.overrides?.lorMultiplier ?? 1.0,
+      reuseBlendCap: 5.0,
+      encapBlendCap: 15.0,
+      allowL3Reuse: false,
+      enforceBlendingCaps: true,
+      wassersteinRadius: activePreset.overrides?.wassersteinRadius ?? 0.05,
+    });
+    return {
+      key: `${coupledSite.id}|${jurisdiction.id}|${presetId}`,
+      directCost: cvar.currentNode.directCostAud,
+      cvar95: cvar.currentNode.cvarAud,
+    };
+  }, [coupledSite, jurisdiction, activePreset, presetId]);
+
+  const prevDeltaRef = useRef<{ key: string; directCost: number; cvar95: number } | null>(null);
+  const [contextDelta, setContextDelta] = useState<{
+    deltaCost: number;
+    deltaCvar: number;
+  } | null>(null);
+
+  useEffect(() => {
+    const prev = prevDeltaRef.current;
+    if (prev && prev.key !== liveDeltaMetrics.key) {
+      setContextDelta({
+        deltaCost: liveDeltaMetrics.directCost - prev.directCost,
+        deltaCvar: liveDeltaMetrics.cvar95 - prev.cvar95,
+      });
+    }
+    prevDeltaRef.current = liveDeltaMetrics;
+  }, [liveDeltaMetrics]);
 
   const handleSelectSiteAndModule = useCallback(
     (sId: BenchmarkSiteId, mod: ActiveModuleId) => {
@@ -1047,6 +1360,7 @@ export default function App() {
         reader.onload = () => handleImportFileText(String(reader.result ?? ''), file.name);
         reader.readAsText(file);
       }}
+      data-field-mode={fieldMode ? 'true' : 'false'}
       className="min-h-screen flex flex-col overflow-x-hidden bg-[#e8e3dc] dark:bg-[#0f0f0f] text-[#18181b] dark:text-[#f3f1ec] transition-colors duration-150 relative"
     >
       {/* Global Drag-and-Drop Overlay for Lab CSVs & .telluris.json Bundles */}
@@ -1093,34 +1407,93 @@ export default function App() {
             Telluris CLM
           </a>
 
-          {/* Unified 8-View Navigation */}
+          {/* Grouped Navigation: Home + 4 Clean Pillar Dropdowns */}
           <nav
+            ref={navRef}
             aria-label="Scientific Models"
-            className="hidden lg:flex items-center gap-1 overflow-x-auto"
+            className="hidden lg:flex items-center gap-1.5"
           >
-            {NAV_ITEMS.map((item) => {
-              const active = displayedModule === item.id;
+            <button
+              type="button"
+              aria-current={displayedModule === 'home' ? 'page' : undefined}
+              onMouseEnter={() => prefetchModule('home')}
+              onFocus={() => prefetchModule('home')}
+              onClick={() => {
+                navigateModule('home');
+                setOpenPillar(null);
+              }}
+              className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap shrink-0 ${
+                displayedModule === 'home'
+                  ? 'bg-[#b91c1c] text-white shadow-xs'
+                  : 'text-[#524d46] dark:text-[#a8a298] hover:text-[#18181b] dark:hover:text-white hover:bg-[#e8e3dc] dark:hover:bg-[#222222]'
+              }`}
+            >
+              Home
+            </button>
+
+            {NAV_PILLARS.map((pillar) => {
+              const activeChild = pillar.items.find((i) => i.id === displayedModule);
+              const isOpen = openPillar === pillar.id;
               return (
-                <button
-                  key={item.id}
-                  type="button"
-                  aria-current={active ? 'page' : undefined}
-                  onMouseEnter={() => prefetchModule(item.id)}
-                  onFocus={() => prefetchModule(item.id)}
-                  onClick={() => navigateModule(item.id)}
-                  className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap shrink-0 ${
-                    active
-                      ? 'bg-[#b91c1c] text-white shadow-xs'
-                      : 'text-[#524d46] dark:text-[#a8a298] hover:text-[#18181b] dark:hover:text-white hover:bg-[#e8e3dc] dark:hover:bg-[#222222]'
-                  }`}
-                >
-                  {item.label}
-                </button>
+                <div key={pillar.id} className="relative">
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    onMouseEnter={() => pillar.items.forEach((i) => prefetchModule(i.id))}
+                    onClick={() => setOpenPillar((curr) => (curr === pillar.id ? null : pillar.id))}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap shrink-0 ${
+                      activeChild
+                        ? 'bg-[#b91c1c] text-white shadow-xs'
+                        : isOpen
+                        ? 'bg-[#e8e3dc] dark:bg-[#222222] text-[#18181b] dark:text-white'
+                        : 'text-[#524d46] dark:text-[#a8a298] hover:text-[#18181b] dark:hover:text-white hover:bg-[#e8e3dc] dark:hover:bg-[#222222]'
+                    }`}
+                  >
+                    <span>{pillar.label}</span>
+                    <ChevronDown
+                      className={`w-3 h-3 transition-transform ${isOpen ? 'rotate-180' : ''}`}
+                    />
+                  </button>
+
+                  {isOpen && (
+                    <div className="absolute left-0 mt-2 w-72 rounded-lg border border-[#cfc8bc] dark:border-[#2e2e2e] bg-[#f8f5ef] dark:bg-[#18181b] shadow-xl p-1.5 z-50 space-y-1">
+                      {pillar.items.map((item) => {
+                        const isItemActive = displayedModule === item.id;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => {
+                              navigateModule(item.id);
+                              setOpenPillar(null);
+                            }}
+                            className={`w-full text-left px-3 py-2 rounded-md transition-colors ${
+                              isItemActive
+                                ? 'bg-[#b91c1c] text-white'
+                                : 'hover:bg-[#e8e3dc] dark:hover:bg-[#262626] text-[#18181b] dark:text-[#f3f1ec]'
+                            }`}
+                          >
+                            <div className="text-xs font-semibold">{item.label}</div>
+                            <div
+                              className={`text-[11px] mt-0.5 leading-snug ${
+                                isItemActive
+                                  ? 'text-white/85'
+                                  : 'text-[#645f57] dark:text-[#9c968d]'
+                              }`}
+                            >
+                              {item.subtitle}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
               );
             })}
           </nav>
 
-          {/* Right Action Cluster: Tools Popover + Theme + CmdK + Export Kit */}
+          {/* Right Action Cluster: Tools Drawer Trigger + Permalink + Theme + CmdK + Export Hub */}
           <div className="flex items-center gap-2 shrink-0">
             <div ref={toolsRef} className="relative">
               <button
@@ -1134,150 +1507,13 @@ export default function App() {
               >
                 <Wrench className="w-3.5 h-3.5" />
                 Tools
-                <ChevronDown className="w-3 h-3" />
               </button>
-
-              {toolsOpen && (
-                <div className="absolute right-0 mt-2 w-72 rounded-lg border border-[#cfc8bc] dark:border-[#2e2e2e] bg-[#f8f5ef] dark:bg-[#18181b] shadow-xl p-2 z-50 space-y-2 text-xs">
-                  <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#645f57] dark:text-[#9c968d]">
-                    Guided Intake &amp; QA/QC
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => { setWizardOpen(true); setToolsOpen(false); }}
-                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded hover:bg-[#e8e3dc] dark:hover:bg-[#262626] text-left"
-                  >
-                    <Wand2 className="w-3.5 h-3.5 text-[#b91c1c] dark:text-[#f87171]" />
-                    <span>Guided Compliance Decision Wizard</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => { setLabQaOpen(true); setToolsOpen(false); }}
-                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded hover:bg-[#e8e3dc] dark:hover:bg-[#262626] text-left"
-                  >
-                    <FlaskConical className="w-3.5 h-3.5 text-[#0f766e] dark:text-[#34d399]" />
-                    <span>Lab EDD CSV Validator &amp; QA/QC</span>
-                  </button>
-
-                  <div className="border-t border-[#e0d9ce] dark:border-[#2a2a2a] pt-1.5 px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#645f57] dark:text-[#9c968d]">
-                    Analysis &amp; Stress-Tests
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => { setStressLabOpen(true); setToolsOpen(false); }}
-                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded hover:bg-[#e8e3dc] dark:hover:bg-[#262626] text-left"
-                  >
-                    <Activity className="w-3.5 h-3.5 text-[#b91c1c] dark:text-[#f87171]" />
-                    <span>Stress Lab (Sobol &amp; Monte Carlo)</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => { setCustomDataOpen(true); setToolsOpen(false); }}
-                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded hover:bg-[#e8e3dc] dark:hover:bg-[#262626] text-left"
-                  >
-                    <Database className="w-3.5 h-3.5 text-[#1d4e89] dark:text-[#60a5fa]" />
-                    <span>Custom Data &amp; Rule Graph Studio</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => { setMatrixStudioOpen(true); setToolsOpen(false); }}
-                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded hover:bg-[#e8e3dc] dark:hover:bg-[#262626] text-left"
-                  >
-                    <Globe2 className="w-3.5 h-3.5 text-[#9a7332]" />
-                    <span>7-Jurisdiction Matrix &amp; Batch CSV</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => { setQuickCalcOpen(true); setToolsOpen(false); }}
-                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded hover:bg-[#e8e3dc] dark:hover:bg-[#262626] text-left"
-                  >
-                    <Calculator className="w-3.5 h-3.5 text-[#9a7332]" />
-                    <span>30-Sec ½-LOR Bias Scorecard</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => { openDrawer('parity'); setToolsOpen(false); }}
-                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded hover:bg-[#e8e3dc] dark:hover:bg-[#262626] text-left"
-                  >
-                    <ShieldCheck className="w-3.5 h-3.5 text-[#0f766e] dark:text-[#34d399]" />
-                    <span>Cross-Lang Parity &amp; Validation</span>
-                  </button>
-
-                  <div className="border-t border-[#e0d9ce] dark:border-[#2a2a2a] pt-1.5 px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#645f57] dark:text-[#9c968d]">
-                    Outputs, Cloud &amp; Tours
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => { setOutputModalOpen(true); setToolsOpen(false); }}
-                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded hover:bg-[#e8e3dc] dark:hover:bg-[#262626] text-left"
-                  >
-                    <FileCheck2 className="w-3.5 h-3.5 text-[#0f766e] dark:text-[#34d399]" />
-                    <span>Audit PDF, Paper Mode &amp; Deck</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => { setCloudDrawerOpen(true); setToolsOpen(false); }}
-                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded hover:bg-[#e8e3dc] dark:hover:bg-[#262626] text-left"
-                  >
-                    <Cloud className="w-3.5 h-3.5 text-[#0f766e] dark:text-[#34d399]" />
-                    <span>{authUser ? 'Cloud Dossiers' : 'Cloud Save & Sync'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => { setShowDiffBar((v) => !v); setToolsOpen(false); }}
-                    className="w-full flex items-center justify-between px-2.5 py-2 rounded hover:bg-[#e8e3dc] dark:hover:bg-[#262626] text-left"
-                  >
-                    <span className="inline-flex items-center gap-2.5">
-                      <GitCompare className="w-3.5 h-3.5 text-[#0f766e]" />
-                      Scenario A/B Comparison Bar
-                    </span>
-                    <span className="font-mono text-[10px]">{showDiffBar ? 'ON' : 'OFF'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => { handleCopyShareLink(); setToolsOpen(false); }}
-                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded hover:bg-[#e8e3dc] dark:hover:bg-[#262626] text-left"
-                  >
-                    <Link2 className="w-3.5 h-3.5" />
-                    <span>{copiedLink ? 'Link Copied!' : 'Copy Shareable Scenario Link'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => { setTourOpen(true); setToolsOpen(false); }}
-                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded hover:bg-[#e8e3dc] dark:hover:bg-[#262626] text-left"
-                  >
-                    <Compass className="w-3.5 h-3.5 text-[#0f766e]" />
-                    <span>Quick Interactive Walkthrough</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => { setWalkthroughOpen(true); setToolsOpen(false); }}
-                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded hover:bg-[#e8e3dc] dark:hover:bg-[#262626] text-left"
-                  >
-                    <BookOpenCheck className="w-3.5 h-3.5 text-[#b91c1c] dark:text-[#f87171]" />
-                    <span>3-Minute Technical Tour</span>
-                  </button>
-                </div>
-              )}
             </div>
 
             <button
               type="button"
-              onClick={() => {
-                const hash = encodeScenarioPermalink({
-                  siteId,
-                  jurisdictionId,
-                  module: activeModule,
-                  presetId,
-                  personaMode,
-                });
-                const url = `${window.location.origin}${window.location.pathname}${hash}`;
-                window.history.replaceState(null, '', hash);
-                navigator.clipboard?.writeText(url).catch(() => {});
-                setLinkCopied(true);
-                window.setTimeout(() => setLinkCopied(false), 2000);
-              }}
-              title="Copy shareable scenario permalink"
+              onClick={() => handleCopyBrandedPermalink()}
+              title="Copy branded shareable scenario permalink"
               className="p-2 rounded-md border border-[#cfc8bc] dark:border-[#2e2e2e] bg-[#f8f5ef] dark:bg-[#1a1a1a] hover:border-[#b91c1c] transition-colors cursor-pointer"
             >
               {linkCopied ? <Check className="w-3.5 h-3.5 text-[#0f766e]" /> : <Link2 className="w-3.5 h-3.5" />}
@@ -1303,35 +1539,91 @@ export default function App() {
 
             <button
               type="button"
-              onClick={() => openDrawer('manuscript')}
+              onClick={() => setExportHubOpen(true)}
               className="px-3.5 py-1.5 text-xs font-semibold text-white bg-[#b91c1c] hover:bg-[#991b1b] dark:bg-[#dc2626] dark:hover:bg-[#b91c1c] rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              Export Kit
+              Export Hub
             </button>
           </div>
         </div>
 
-        {/* Mobile/Tablet Model Switcher (>=40px touch targets) */}
-        <div className="lg:hidden border-t border-[#cfc8bc] dark:border-[#262626] px-4 py-2 flex items-center gap-1.5 overflow-x-auto touch-scroll-x bg-[#f4f1ea] dark:bg-[#141414]">
-          {NAV_ITEMS.map((item) => {
-            const active = displayedModule === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                aria-current={active ? 'page' : undefined}
-                onTouchStart={() => prefetchModule(item.id)}
-                onClick={() => navigateModule(item.id)}
-                className={`min-h-[40px] px-3.5 py-2 text-xs font-medium rounded-md whitespace-nowrap shrink-0 ${
-                  active
-                    ? 'bg-[#b91c1c] text-white'
-                    : 'text-[#524d46] dark:text-[#a8a298] hover:bg-[#e8e3dc] dark:hover:bg-[#222222]'
-                }`}
-              >
-                {item.label}
-              </button>
-            );
-          })}
+        {/* Grouped Mobile/Tablet Pillar Switcher (>=44px touch targets) */}
+        <div className="lg:hidden border-t border-[#cfc8bc] dark:border-[#262626] bg-[#f4f1ea] dark:bg-[#141414]">
+          <div className="px-3 py-1.5 flex items-center gap-1.5 overflow-x-auto touch-scroll-x">
+            <button
+              type="button"
+              aria-current={displayedModule === 'home' ? 'page' : undefined}
+              onClick={() => {
+                navigateModule('home');
+                setMobileOpenPillar(null);
+              }}
+              className={`min-h-[44px] px-3.5 py-2 text-xs font-semibold rounded-md whitespace-nowrap shrink-0 ${
+                displayedModule === 'home'
+                  ? 'bg-[#b91c1c] text-white'
+                  : 'text-[#524d46] dark:text-[#a8a298] hover:bg-[#e8e3dc] dark:hover:bg-[#222222]'
+              }`}
+            >
+              Home
+            </button>
+            {NAV_PILLARS.map((pillar) => {
+              const hasActive = pillar.items.some((i) => i.id === displayedModule);
+              const expanded = mobileOpenPillar === pillar.id;
+              return (
+                <button
+                  key={pillar.id}
+                  type="button"
+                  aria-expanded={expanded}
+                  onTouchStart={() => pillar.items.forEach((i) => prefetchModule(i.id))}
+                  onClick={() =>
+                    setMobileOpenPillar((curr) => (curr === pillar.id ? null : pillar.id))
+                  }
+                  className={`min-h-[44px] inline-flex items-center gap-1 px-3 py-2 text-xs font-medium rounded-md whitespace-nowrap shrink-0 ${
+                    hasActive
+                      ? 'bg-[#b91c1c] text-white'
+                      : expanded
+                      ? 'bg-[#e8e3dc] dark:bg-[#222222] text-[#18181b] dark:text-white'
+                      : 'text-[#524d46] dark:text-[#a8a298] hover:bg-[#e8e3dc] dark:hover:bg-[#222222]'
+                  }`}
+                >
+                  <span>{pillar.label.split(' ')[0]}</span>
+                  <ChevronDown
+                    className={`w-3 h-3 transition-transform ${expanded ? 'rotate-180' : ''}`}
+                  />
+                </button>
+              );
+            })}
+          </div>
+          {mobileOpenPillar && (
+            <div className="px-3 pb-2 pt-1 border-t border-[#ddd6ca] dark:border-[#242424] grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+              {NAV_PILLARS.find((p) => p.id === mobileOpenPillar)?.items.map((item) => {
+                const isItemActive = displayedModule === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      navigateModule(item.id);
+                      setMobileOpenPillar(null);
+                    }}
+                    className={`min-h-[44px] text-left px-3 py-2 rounded-md border text-xs ${
+                      isItemActive
+                        ? 'bg-[#b91c1c] text-white border-[#b91c1c]'
+                        : 'bg-[#faf8f4] dark:bg-[#1a1a1a] text-[#18181b] dark:text-[#f3f1ec] border-[#cfc8bc] dark:border-[#2e2e2e]'
+                    }`}
+                  >
+                    <div className="font-semibold">{item.label}</div>
+                    <div
+                      className={`text-[11px] truncate ${
+                        isItemActive ? 'text-white/85' : 'text-[#645f57] dark:text-[#9c968d]'
+                      }`}
+                    >
+                      {item.subtitle}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       </header>
 
@@ -1428,6 +1720,39 @@ export default function App() {
                 ))}
               </select>
             </div>
+
+            {/* Live Parameter Delta Badge (shown after Site / Rule Graph / Preset change) */}
+            {contextDelta && (Math.abs(contextDelta.deltaCost) >= 100 || Math.abs(contextDelta.deltaCvar) >= 100) && (
+              <button
+                type="button"
+                onClick={() => setSplitCompareOpen(true)}
+                title="Change from previous context — click to open Live Split-Screen Comparison"
+                className="inline-flex items-center gap-2 px-2 py-1 text-[11px] font-mono tabular-nums rounded border border-[#cfc8bc] dark:border-[#303030] bg-[#f8f5ef] dark:bg-[#1a1a1a] hover:border-[#1d4e89]"
+              >
+                <span className="text-[#645f57] dark:text-[#9c968d]">Δ</span>
+                <span
+                  className={
+                    contextDelta.deltaCost <= 0
+                      ? 'text-[#0f766e] dark:text-[#34d399] font-semibold'
+                      : 'text-[#9f1d35] dark:text-[#f87171] font-semibold'
+                  }
+                >
+                  Cost {contextDelta.deltaCost >= 0 ? '+' : ''}
+                  {(contextDelta.deltaCost / 1000).toFixed(1)}k
+                </span>
+                <span className="text-[#cfc8bc] dark:text-[#333]">|</span>
+                <span
+                  className={
+                    contextDelta.deltaCvar <= 0
+                      ? 'text-[#0f766e] dark:text-[#34d399] font-semibold'
+                      : 'text-[#9f1d35] dark:text-[#f87171] font-semibold'
+                  }
+                >
+                  CVaR {contextDelta.deltaCvar >= 0 ? '+' : ''}
+                  {(contextDelta.deltaCvar / 1000).toFixed(1)}k
+                </span>
+              </button>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
@@ -1546,6 +1871,20 @@ export default function App() {
 
             <button
               type="button"
+              onClick={toggleFieldMode}
+              title="Toggle Compact Field-Tablet Inspection Mode (larger touch targets & sliders)"
+              className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium border rounded transition-colors cursor-pointer ${
+                fieldMode
+                  ? 'bg-[#1d4e89] text-white border-[#1d4e89]'
+                  : 'text-[#524d46] dark:text-[#a8a298] bg-[#f8f5ef] dark:bg-[#1a1a1a] border-[#cfc8bc] dark:border-[#2e2e2e] hover:border-[#1d4e89]'
+              }`}
+            >
+              <Tablet className="w-3 h-3" />
+              <span className="hidden xl:inline">{fieldMode ? 'Field Mode: ON' : 'Field Mode'}</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setCascadeState((prev) => ({ ...prev, coupled: !prev.coupled }))}
               className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium border rounded transition-colors cursor-pointer ${
                 cascadeState.coupled
@@ -1560,6 +1899,101 @@ export default function App() {
           </div>
         </div>
       </div>
+
+      {/* Sibling-Module Breadcrumb & Quick-Switch Strip (visible on non-Home modules) */}
+      {activePillarMeta && (
+        <div className="bg-[#f4f1ea] dark:bg-[#151515] border-b border-[#d6d0c4] dark:border-[#242424]">
+          <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+              <button
+                type="button"
+                onClick={() => navigateModule('home')}
+                className="text-[#645f57] dark:text-[#9c968d] hover:text-[#18181b] dark:hover:text-white font-medium whitespace-nowrap"
+              >
+                Home
+              </button>
+              <ChevronRight className="w-3 h-3 text-[#8c867e] shrink-0" />
+              <span className="text-[#645f57] dark:text-[#9c968d] whitespace-nowrap">
+                {activePillarMeta.pillar.label}
+              </span>
+              <ChevronRight className="w-3 h-3 text-[#8c867e] shrink-0" />
+              <span className="font-semibold text-[#18181b] dark:text-[#f3f1ec] truncate">
+                {activePillarMeta.current.label}
+              </span>
+              {activePillarMeta.sibling && (
+                <button
+                  type="button"
+                  onMouseEnter={() => prefetchModule(activePillarMeta.sibling!.id)}
+                  onClick={() => navigateModule(activePillarMeta.sibling!.id)}
+                  className="ml-2 inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border border-[#cfc8bc] dark:border-[#303030] bg-white dark:bg-[#1c1c1c] text-[#1d4e89] dark:text-[#93c5fd] hover:border-[#1d4e89] whitespace-nowrap"
+                >
+                  <ArrowLeftRight className="w-3 h-3" />
+                  <span>{activePillarMeta.sibling.label}</span>
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setHhraMcdaOpen(true)}
+                className="hidden xl:inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border border-[#cfc8bc] dark:border-[#2e2e2e] bg-white dark:bg-[#1a1a1a] text-[#524d46] dark:text-[#b6b0a6] hover:border-[#b91c1c]"
+              >
+                <HeartPulse className="w-3 h-3 text-[#b91c1c] dark:text-[#f87171]" />
+                HHRA
+              </button>
+              <button
+                type="button"
+                onClick={() => setFieldOpsOpen(true)}
+                className="hidden xl:inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border border-[#cfc8bc] dark:border-[#2e2e2e] bg-white dark:bg-[#1a1a1a] text-[#524d46] dark:text-[#b6b0a6] hover:border-[#0f766e]"
+              >
+                <ClipboardList className="w-3 h-3 text-[#0f766e] dark:text-[#34d399]" />
+                CoC
+              </button>
+              <button
+                type="button"
+                onClick={() => setReviewLogOpen(true)}
+                className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border border-[#cfc8bc] dark:border-[#2e2e2e] bg-white dark:bg-[#1a1a1a] text-[#524d46] dark:text-[#b6b0a6] hover:border-[#0f766e]"
+              >
+                <CheckSquare className="w-3 h-3 text-[#0f766e] dark:text-[#34d399]" />
+                Review Log
+              </button>
+              <button
+                type="button"
+                onClick={() => setTimelineOpen(true)}
+                className="hidden md:inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border border-[#cfc8bc] dark:border-[#2e2e2e] bg-white dark:bg-[#1a1a1a] text-[#524d46] dark:text-[#b6b0a6] hover:border-[#7a1632]"
+              >
+                <History className="w-3 h-3 text-[#7a1632] dark:text-[#f87171]" />
+                Timeline
+              </button>
+              <button
+                type="button"
+                onClick={() => setSplitCompareOpen(true)}
+                className="hidden md:inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border border-[#cfc8bc] dark:border-[#2e2e2e] bg-white dark:bg-[#1a1a1a] text-[#524d46] dark:text-[#b6b0a6] hover:border-[#1d4e89]"
+              >
+                <Columns2 className="w-3 h-3 text-[#1d4e89] dark:text-[#93c5fd]" />
+                Compare
+              </button>
+              <button
+                type="button"
+                onClick={() => setExportHubOpen(true)}
+                className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border border-[#cfc8bc] dark:border-[#2e2e2e] bg-white dark:bg-[#1a1a1a] text-[#524d46] dark:text-[#b6b0a6] hover:border-[#0f766e]"
+              >
+                <FileSpreadsheet className="w-3 h-3 text-[#0f766e] dark:text-[#34d399]" />
+                Export Hub
+              </button>
+              <button
+                type="button"
+                onClick={() => setShortcutsOpen(true)}
+                title="Keyboard Shortcuts (?)"
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] font-mono rounded border border-[#cfc8bc] dark:border-[#2e2e2e] bg-white dark:bg-[#1a1a1a] text-[#524d46] dark:text-[#b6b0a6] hover:border-[#18181b] dark:hover:border-white"
+              >
+                ?
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Main Scientific Workbench Stage */}
       <main
@@ -1601,36 +2035,132 @@ export default function App() {
             </div>
           }
         >
-        {/* Read-Only Stakeholder Viewer Banner */}
-        {isReadOnlyView && (
-          <div className="mb-5 px-4 py-3 rounded border border-[#b7dad2] dark:border-[#1e3d36] bg-[#eef5f3] dark:bg-[#10201c] flex flex-wrap items-center justify-between gap-3 text-xs">
-            <div className="flex items-center gap-2 text-[#0f766e] dark:text-[#34d399]">
-              <Lock className="w-3.5 h-3.5 shrink-0" />
-              <span>
-                <strong>Stakeholder Read-Only Briefing Mode</strong> · {site.code} ({site.name}) ·{' '}
-                {jurisdiction.frameworkCode} · Verified Receipt{' '}
-                <span className="font-mono">{runReceipt}</span>
-              </span>
+        {/* Interactive Client Read-Only Briefing Mode with Pinned Executive Callouts */}
+        {isReadOnlyView && (() => {
+          const branding = loadFirmBranding(site.code);
+          return (
+            <div
+              className="mb-5 rounded border border-[#cfc8bc] dark:border-[#2c2c2c] bg-[#faf8f4] dark:bg-[#141414] overflow-hidden shadow-xs"
+              style={{ borderTopWidth: '3px', borderTopColor: branding.brandAccent }}
+            >
+              <div className="px-4 py-3 bg-[#f4f1ea] dark:bg-[#18181b] flex flex-wrap items-center justify-between gap-3 text-xs">
+                <div className="flex flex-wrap items-center gap-2 text-[#18181b] dark:text-[#f3f1ec]">
+                  <Lock className="w-3.5 h-3.5 shrink-0 text-[#0f766e] dark:text-[#34d399]" />
+                  <span className="font-semibold">{branding.firmName}</span>
+                  <span className="text-[#8c867e]">·</span>
+                  <span className="font-mono text-[11px] text-[#524d46] dark:text-[#a8a298]">
+                    {branding.projectRef} · {site.code} ({jurisdiction.frameworkCode}) · {runReceipt}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setCalloutFormOpen((v) => !v)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded border border-[#cfc8bc] dark:border-[#333] bg-white dark:bg-[#222] text-[#18181b] dark:text-[#f3f1ec] hover:border-[#1d4e89]"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Pin Callout Note
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyBrandedPermalink(true)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded border border-[#cfc8bc] dark:border-[#333] bg-white dark:bg-[#222] text-[#18181b] dark:text-[#f3f1ec] hover:border-[#0f766e]"
+                  >
+                    <Link2 className="w-3.5 h-3.5" />
+                    Copy Briefing Link
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setExportHubOpen(true)}
+                    className="px-3 py-1.5 text-xs font-medium bg-[#18181b] dark:bg-[#f3f1ec] text-white dark:text-[#0f0f0f] rounded hover:opacity-90"
+                  >
+                    Export Hub
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsReadOnlyView(false)}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-[#0f766e] dark:text-[#34d399] border border-[#0f766e]/40 rounded hover:bg-[#0f766e]/10"
+                  >
+                    <Unlock className="w-3.5 h-3.5" />
+                    Exit Briefing
+                  </button>
+                </div>
+              </div>
+
+              {calloutFormOpen && (
+                <div className="px-4 py-3 border-t border-[#e2dcd2] dark:border-[#262626] bg-white dark:bg-[#161616] grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center text-xs">
+                  <input
+                    type="text"
+                    value={newCalloutTitle}
+                    onChange={(e) => setNewCalloutTitle(e.target.value)}
+                    placeholder="Callout heading (e.g. Board Decision: Reuse Saves 34% CapEx)"
+                    className="md:col-span-4 px-2.5 py-1.5 rounded border border-[#cfc8bc] dark:border-[#333] bg-[#faf8f4] dark:bg-[#121212] text-[#18181b] dark:text-[#f3f1ec]"
+                  />
+                  <input
+                    type="text"
+                    value={newCalloutBody}
+                    onChange={(e) => setNewCalloutBody(e.target.value)}
+                    placeholder="Concise executive takeaway or auditor condition..."
+                    className="md:col-span-6 px-2.5 py-1.5 rounded border border-[#cfc8bc] dark:border-[#333] bg-[#faf8f4] dark:bg-[#121212] text-[#18181b] dark:text-[#f3f1ec]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!newCalloutTitle.trim() && !newCalloutBody.trim()) return;
+                      setClientCallouts((prev) => [
+                        ...prev.slice(0, 7),
+                        {
+                          id: `pin-${Date.now().toString(36)}`,
+                          title: newCalloutTitle.trim() || `Note on ${activeModule.toUpperCase()}`,
+                          body: newCalloutBody.trim() || 'Executive review highlight.',
+                          module: activeModule,
+                          createdAt: new Date().toISOString().slice(0, 10),
+                        },
+                      ]);
+                      setNewCalloutTitle('');
+                      setNewCalloutBody('');
+                      setCalloutFormOpen(false);
+                    }}
+                    className="md:col-span-2 px-3 py-1.5 font-semibold rounded bg-[#0f766e] text-white hover:opacity-90"
+                  >
+                    Pin Note
+                  </button>
+                </div>
+              )}
+
+              {clientCallouts.length > 0 && (
+                <div className="px-4 py-3 border-t border-[#e2dcd2] dark:border-[#262626] grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                  {clientCallouts.map((pin) => (
+                    <div
+                      key={pin.id}
+                      className="p-2.5 rounded border border-[#d6d0c4] dark:border-[#2a2a2a] bg-white dark:bg-[#18181b] flex items-start justify-between gap-2 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 font-semibold text-[#18181b] dark:text-[#f3f1ec]">
+                          <Pin className="w-3 h-3 text-[#9f1d35] dark:text-[#f87171] shrink-0" />
+                          <span className="truncate">{pin.title}</span>
+                        </div>
+                        <p className="text-[11px] text-[#524d46] dark:text-[#a8a298] mt-1 leading-snug">
+                          {pin.body}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setClientCallouts((prev) => prev.filter((c) => c.id !== pin.id))
+                        }
+                        className="p-1 text-[#8c867e] hover:text-[#b91c1c] shrink-0"
+                        aria-label={`Remove callout ${pin.title}`}
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setOutputModalOpen(true)}
-                className="px-3 py-1.5 text-xs font-medium bg-[#18181b] dark:bg-[#f3f1ec] text-white dark:text-[#0f0f0f] rounded hover:opacity-90 transition-opacity"
-              >
-                Print Audit PDF
-              </button>
-              <button
-                type="button"
-                onClick={() => setIsReadOnlyView(false)}
-                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-[#0f766e] dark:text-[#34d399] border border-[#0f766e]/40 rounded hover:bg-[#0f766e]/10 transition-colors"
-              >
-                <Unlock className="w-3.5 h-3.5" />
-                Unlock Full Workbench
-              </button>
-            </div>
-          </div>
-        )}
+          );
+        })()}
 
         {visitedModules.home && (
           <KeepAliveSlot active={activeModule === 'home'}>
@@ -1649,6 +2179,12 @@ export default function App() {
               onOpenOutputPdf={() => setOutputModalOpen(true)}
               onToggleDiffBar={() => setShowDiffBar((v) => !v)}
               onOpenMatrixStudio={() => setMatrixStudioOpen(true)}
+              onOpenTimeline={() => setTimelineOpen(true)}
+              onOpenSplitCompare={() => setSplitCompareOpen(true)}
+              onOpenExportHub={() => setExportHubOpen(true)}
+              onOpenHhraMcda={() => setHhraMcdaOpen(true)}
+              onOpenFieldOps={() => setFieldOpsOpen(true)}
+              onOpenReviewLog={() => setReviewLogOpen(true)}
             />
           </KeepAliveSlot>
         )}
@@ -1927,6 +2463,142 @@ export default function App() {
         </Suspense>
       )}
 
+      {timelineOpen && (
+        <Suspense fallback={null}>
+          <SiteTimelineModal
+            isOpen={timelineOpen}
+            onClose={() => setTimelineOpen(false)}
+            site={coupledSite}
+            jurisdiction={jurisdiction}
+            currentReceipt={runReceipt}
+            currentMeanConc={coupledSite.baseGwCriterion * jurisdiction.gwThresholdMultiplier * 1.12}
+            currentCensoringPct={
+              (cascadeState.gwSeriesOverride?.empiricalCensoringRate ??
+                activePreset.overrides?.censoringFraction ??
+                0.42) * 100
+            }
+          />
+        </Suspense>
+      )}
+
+      {splitCompareOpen && (
+        <Suspense fallback={null}>
+          <SplitCompareModal
+            isOpen={splitCompareOpen}
+            onClose={() => setSplitCompareOpen(false)}
+            initialSiteId={siteId}
+            initialRuleGraphId={jurisdictionId}
+            onLoadIntoWorkbench={(nextSiteId, nextJurId) => {
+              setSiteId(nextSiteId);
+              setJurisdictionId(nextJurId);
+              showToast('Loaded compared scenario into active workbench.');
+            }}
+          />
+        </Suspense>
+      )}
+
+      {exportHubOpen && activeSnapshot && (
+        <Suspense fallback={null}>
+          <UnifiedExportHubModal
+            open={exportHubOpen}
+            onClose={() => setExportHubOpen(false)}
+            site={coupledSite}
+            jurisdiction={jurisdiction}
+            receipt={runReceipt}
+            cvar={activeSnapshot.cvar}
+            twin={activeSnapshot.twin}
+            onOpenAuditPdfModal={() => setOutputModalOpen(true)}
+            onDownloadOverleafZip={handleQuickOverleafZip}
+            onExportTellurisBundle={handleExportPortableBundle}
+            onCopyBrandedPermalink={handleCopyBrandedPermalink}
+            onEnterClientBriefing={() => {
+              setPersonaMode('executive');
+              setIsReadOnlyView(true);
+            }}
+          />
+        </Suspense>
+      )}
+
+      {shortcutsOpen && (
+        <Suspense fallback={null}>
+          <KeyboardShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+        </Suspense>
+      )}
+
+      {toolsOpen && (
+        <Suspense fallback={null}>
+          <ToolsDrawerModal
+            open={toolsOpen}
+            onClose={() => setToolsOpen(false)}
+            isClientBriefing={isReadOnlyView}
+            showDiffBar={showDiffBar}
+            isSignedIn={Boolean(authUser)}
+            onOpenHhraMcda={() => setHhraMcdaOpen(true)}
+            onOpenFieldOps={() => setFieldOpsOpen(true)}
+            onOpenReviewLog={() => setReviewLogOpen(true)}
+            onOpenWizard={() => setWizardOpen(true)}
+            onOpenLabQa={() => setLabQaOpen(true)}
+            onOpenSiteTimeline={() => setTimelineOpen(true)}
+            onOpenSplitCompare={() => setSplitCompareOpen(true)}
+            onOpenStressLab={() => setStressLabOpen(true)}
+            onOpenCustomData={() => setCustomDataOpen(true)}
+            onOpenMatrixStudio={() => setMatrixStudioOpen(true)}
+            onOpenQuickCalc={() => setQuickCalcOpen(true)}
+            onOpenParity={() => openDrawer('parity')}
+            onOpenUnifiedExport={() => setExportHubOpen(true)}
+            onOpenOutputPublish={() => setOutputModalOpen(true)}
+            onToggleClientBriefing={() => {
+              setPersonaMode('executive');
+              setIsReadOnlyView((v) => !v);
+            }}
+            onOpenCloudWorkspaces={() => setCloudDrawerOpen(true)}
+            onToggleDiffBar={() => setShowDiffBar((v) => !v)}
+            onCopyPermalink={() => handleCopyBrandedPermalink()}
+            onOpenShortcuts={() => setShortcutsOpen(true)}
+            onOpenSpotlightTour={() => setTourOpen(true)}
+            onOpenTechnicalTour={() => setWalkthroughOpen(true)}
+            onExportOverleafKit={handleQuickOverleafZip}
+          />
+        </Suspense>
+      )}
+
+      {hhraMcdaOpen && (
+        <Suspense fallback={null}>
+          <HhraMcdaStudioModal
+            open={hhraMcdaOpen}
+            onClose={() => setHhraMcdaOpen(false)}
+            site={coupledSite}
+            jurisdiction={jurisdiction}
+            baseDirectCost={liveDeltaMetrics.directCost}
+          />
+        </Suspense>
+      )}
+
+      {fieldOpsOpen && (
+        <Suspense fallback={null}>
+          <FieldOpsPlannerModal
+            open={fieldOpsOpen}
+            onClose={() => setFieldOpsOpen(false)}
+            site={coupledSite}
+            jurisdiction={jurisdiction}
+            receipt={runReceipt}
+          />
+        </Suspense>
+      )}
+
+      {reviewLogOpen && (
+        <Suspense fallback={null}>
+          <ModuleReviewDrawer
+            open={reviewLogOpen}
+            onClose={() => setReviewLogOpen(false)}
+            site={coupledSite}
+            activeModule={activeModule}
+            receipt={runReceipt}
+            onNavigateModule={navigateModule}
+          />
+        </Suspense>
+      )}
+
       {cmdOpen && (
         <Suspense fallback={null}>
           <CommandPaletteModal
@@ -1948,6 +2620,20 @@ export default function App() {
             onOpenMatrixStudio={() => setMatrixStudioOpen(true)}
             onOpenWizard={() => setWizardOpen(true)}
             onOpenLabQa={() => setLabQaOpen(true)}
+            onOpenTimeline={() => setTimelineOpen(true)}
+            onOpenSplitCompare={() => setSplitCompareOpen(true)}
+            onOpenExportHub={() => setExportHubOpen(true)}
+            onOpenShortcuts={() => setShortcutsOpen(true)}
+            onOpenHhraMcda={() => setHhraMcdaOpen(true)}
+            onOpenFieldOps={() => setFieldOpsOpen(true)}
+            onOpenReviewLog={() => setReviewLogOpen(true)}
+            isClientBriefing={isReadOnlyView}
+            onToggleClientBriefing={() => {
+              setPersonaMode('executive');
+              setIsReadOnlyView((v) => !v);
+            }}
+            fieldMode={fieldMode}
+            onToggleFieldMode={toggleFieldMode}
             onOpenCloudWorkspaces={() => setCloudDrawerOpen(true)}
             onOpenQuickCalc={() => setQuickCalcOpen(true)}
             onOpenWalkthrough={() => setWalkthroughOpen(true)}

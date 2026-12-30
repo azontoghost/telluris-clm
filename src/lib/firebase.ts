@@ -385,3 +385,117 @@ export async function deleteSavedScenario(scenarioId: string): Promise<void> {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
+
+export interface CloudFirmBrandingPayload {
+  firmName: string;
+  projectRef: string;
+  reviewerName: string;
+  accreditationId: string;
+  brandAccent: string;
+  confidentialityLevel: 'public' | 'internal' | 'confidential' | 'strictly_confidential';
+  watermarkEnabled: boolean;
+  customWatermarkText: string;
+  watermarkOpacity: number;
+}
+
+export async function saveFirmBrandingToCloud(
+  config: CloudFirmBrandingPayload
+): Promise<boolean> {
+  if (!db || !auth) return false;
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified) return false;
+  const uid = sanitizeId(user.uid);
+  const path = `firm_branding/${uid}`;
+  try {
+    await setDoc(doc(db, 'firm_branding', uid), {
+      ownerId: uid,
+      firmName: config.firmName.trim().slice(0, 120) || 'Telluris Environmental Advisory',
+      projectRef: config.projectRef.trim().slice(0, 60) || 'PRJ-TELLURIS',
+      reviewerName: config.reviewerName.trim().slice(0, 100),
+      accreditationId: config.accreditationId.trim().slice(0, 60),
+      brandAccent: /^#[0-9a-fA-F]{6}$/.test(config.brandAccent) ? config.brandAccent : '#9f1d35',
+      confidentialityLevel: config.confidentialityLevel,
+      watermarkEnabled: Boolean(config.watermarkEnabled),
+      customWatermarkText: config.customWatermarkText.trim().slice(0, 100),
+      watermarkOpacity: Math.max(0.05, Math.min(0.3, Number(config.watermarkOpacity) || 0.11)),
+      updatedAt: serverTimestamp(),
+    });
+    return true;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function loadFirmBrandingFromCloud(): Promise<CloudFirmBrandingPayload | null> {
+  if (!db || !auth) return null;
+  const user = auth.currentUser;
+  if (!user) return null;
+  const uid = sanitizeId(user.uid);
+  const path = `firm_branding/${uid}`;
+  try {
+    const snap = await getDoc(doc(db, 'firm_branding', uid));
+    if (!snap.exists()) return null;
+    const d = snap.data();
+    const lvl = d.confidentialityLevel;
+    return {
+      firmName: String(d.firmName ?? 'Telluris Environmental Advisory'),
+      projectRef: String(d.projectRef ?? ''),
+      reviewerName: String(d.reviewerName ?? ''),
+      accreditationId: String(d.accreditationId ?? ''),
+      brandAccent: String(d.brandAccent ?? '#9f1d35'),
+      confidentialityLevel:
+        lvl === 'public' || lvl === 'internal' || lvl === 'strictly_confidential'
+          ? lvl
+          : 'confidential',
+      watermarkEnabled: Boolean(d.watermarkEnabled ?? true),
+      customWatermarkText: String(d.customWatermarkText ?? ''),
+      watermarkOpacity: Number(d.watermarkOpacity ?? 0.11),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function syncSiteTimelineToCloud(
+  siteId: BenchmarkSiteId,
+  roundsJson: string,
+  roundCount: number
+): Promise<boolean> {
+  if (!db || !auth) return false;
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified) return false;
+  const uid = sanitizeId(user.uid);
+  const docId = sanitizeId(`${uid}_${siteId}`);
+  const path = `site_timelines/${docId}`;
+  try {
+    await setDoc(doc(db, 'site_timelines', docId), {
+      ownerId: uid,
+      siteId,
+      roundCount: Math.max(0, Math.min(60, Math.round(roundCount))),
+      roundsJson: roundsJson.slice(0, 48000),
+      updatedAt: serverTimestamp(),
+    });
+    return true;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function loadSiteTimelineFromCloud(
+  siteId: BenchmarkSiteId
+): Promise<string | null> {
+  if (!db || !auth) return null;
+  const user = auth.currentUser;
+  if (!user) return null;
+  const uid = sanitizeId(user.uid);
+  const docId = sanitizeId(`${uid}_${siteId}`);
+  const path = `site_timelines/${docId}`;
+  try {
+    const snap = await getDoc(doc(db, 'site_timelines', docId));
+    if (!snap.exists()) return null;
+    const d = snap.data();
+    return typeof d.roundsJson === 'string' ? d.roundsJson : null;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}

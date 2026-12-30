@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   BenchmarkSite,
   BenchmarkSiteId,
@@ -11,19 +11,34 @@ import {
   computeFullCrossModelSummary,
   runMultiSiteBudgetOptimizer,
 } from '../utils/auditBriefGenerator';
+import { solveCvarReuse } from '../models/cvarReuse';
+import { getSiteApprovalSummary } from '../utils/moduleReviewStore';
+import { FormulaInspectorCard } from './FormulaInspectorCard';
 import type { ActiveModuleId } from '../utils/reproducibility';
 import {
   AlertTriangle,
+  ArrowDown,
   ArrowRight,
+  ArrowUp,
   Check,
+  CheckSquare,
+  ClipboardList,
+  Columns2,
   Compass,
   Copy,
+  Eye,
+  EyeOff,
   FileCheck2,
+  FileSpreadsheet,
   FlaskConical,
   GitCompare,
+  HeartPulse,
+  History,
   Layers,
+  LayoutGrid,
   MapPin,
   Scale,
+  Search,
   ShieldCheck,
   TrendingDown,
   Wand2,
@@ -44,6 +59,94 @@ interface CommandHomeDashboardProps {
   onOpenOutputPdf: () => void;
   onToggleDiffBar: () => void;
   onOpenMatrixStudio: () => void;
+  onOpenTimeline?: () => void;
+  onOpenSplitCompare?: () => void;
+  onOpenExportHub?: () => void;
+  onOpenHhraMcda?: () => void;
+  onOpenFieldOps?: () => void;
+  onOpenReviewLog?: () => void;
+}
+
+type HomeSectionId = 'alerts' | 'brief_budget' | 'scorecard' | 'workflows';
+type LayoutPresetId = 'consultant' | 'regulator' | 'academic';
+type AnalyteFilter = 'all' | 'pfas' | 'solvents' | 'metals';
+type ScorecardSortKey = 'exceedanceRatio' | 'directCost' | 'cvar95' | 'arrivalYr' | 'savingsPct';
+
+interface HomeLayoutConfig {
+  order: HomeSectionId[];
+  hidden: HomeSectionId[];
+  preset: LayoutPresetId;
+}
+
+const LAYOUT_STORAGE_KEY = 'telluris_home_layout_v1';
+
+const SECTION_LABELS: Record<HomeSectionId, string> = {
+  alerts: 'Regulatory Threshold Alerts',
+  brief_budget: 'Audit Brief & Portfolio Budget Optimizer',
+  scorecard: 'Multi-Site Benchmark Scorecard Matrix',
+  workflows: 'Four Core Scientific Workflows',
+};
+
+const LAYOUT_PRESETS: Record<LayoutPresetId, { label: string; order: HomeSectionId[]; lens: AudienceLens }> = {
+  consultant: {
+    label: 'Consultant',
+    order: ['alerts', 'brief_budget', 'scorecard', 'workflows'],
+    lens: 'consultant',
+  },
+  regulator: {
+    label: 'Regulator',
+    order: ['alerts', 'scorecard', 'brief_budget', 'workflows'],
+    lens: 'regulator',
+  },
+  academic: {
+    label: 'Academic',
+    order: ['brief_budget', 'workflows', 'scorecard', 'alerts'],
+    lens: 'research',
+  },
+};
+
+function loadHomeLayout(): HomeLayoutConfig {
+  if (typeof window === 'undefined') {
+    return { order: LAYOUT_PRESETS.consultant.order, hidden: [], preset: 'consultant' };
+  }
+  try {
+    const raw = window.localStorage.getItem(LAYOUT_STORAGE_KEY);
+    if (!raw) return { order: LAYOUT_PRESETS.consultant.order, hidden: [], preset: 'consultant' };
+    const parsed = JSON.parse(raw) as Partial<HomeLayoutConfig>;
+    const validIds: HomeSectionId[] = ['alerts', 'brief_budget', 'scorecard', 'workflows'];
+    const order = Array.isArray(parsed.order)
+      ? parsed.order.filter((x): x is HomeSectionId => validIds.includes(x as HomeSectionId))
+      : [];
+    for (const id of validIds) {
+      if (!order.includes(id)) order.push(id);
+    }
+    const hidden = Array.isArray(parsed.hidden)
+      ? parsed.hidden.filter((x): x is HomeSectionId => validIds.includes(x as HomeSectionId))
+      : [];
+    const preset: LayoutPresetId =
+      parsed.preset === 'regulator' || parsed.preset === 'academic' ? parsed.preset : 'consultant';
+    return { order, hidden, preset };
+  } catch {
+    return { order: LAYOUT_PRESETS.consultant.order, hidden: [], preset: 'consultant' };
+  }
+}
+
+function classifyAnalyteFamily(analyte: string): Exclude<AnalyteFilter, 'all'> {
+  const lower = analyte.toLowerCase();
+  if (lower.includes('pfas') || lower.includes('pfos') || lower.includes('pfoa')) return 'pfas';
+  if (
+    lower.includes('tce') ||
+    lower.includes('pce') ||
+    lower.includes('btex') ||
+    lower.includes('benzene') ||
+    lower.includes('solvent') ||
+    lower.includes('chloro') ||
+    lower.includes('vinyl') ||
+    lower.includes('tph')
+  ) {
+    return 'solvents';
+  }
+  return 'metals';
 }
 
 export const CommandHomeDashboard: React.FC<CommandHomeDashboardProps> = React.memo(
@@ -62,8 +165,18 @@ export const CommandHomeDashboard: React.FC<CommandHomeDashboardProps> = React.m
     onOpenOutputPdf,
     onToggleDiffBar,
     onOpenMatrixStudio,
+    onOpenTimeline,
+    onOpenSplitCompare,
+    onOpenExportHub,
+    onOpenHhraMcda,
+    onOpenFieldOps,
+    onOpenReviewLog,
   }) => {
-    const [lens, setLens] = useState<AudienceLens>('consultant');
+    const [layoutConfig, setLayoutConfig] = useState<HomeLayoutConfig>(() => loadHomeLayout());
+    const [customizeLayout, setCustomizeLayout] = useState(false);
+    const [lens, setLens] = useState<AudienceLens>(
+      () => LAYOUT_PRESETS[loadHomeLayout().preset].lens
+    );
     const [copiedBrief, setCopiedBrief] = useState(false);
 
     // Interactive Multi-Site Budget Optimizer state
@@ -73,6 +186,22 @@ export const CommandHomeDashboard: React.FC<CommandHomeDashboardProps> = React.m
       'balanced'
     );
     const [hoveredSiteCode, setHoveredSiteCode] = useState<string | null>(null);
+
+    // Multi-Site Benchmark Scorecard state
+    const [scorecardSearch, setScorecardSearch] = useState('');
+    const [analyteFilter, setAnalyteFilter] = useState<AnalyteFilter>('all');
+    const [sortKey, setSortKey] = useState<ScorecardSortKey>('exceedanceRatio');
+    const [sortAsc, setSortAsc] = useState(false);
+
+    useEffect(() => {
+      try {
+        window.localStorage.setItem(LAYOUT_STORAGE_KEY, JSON.stringify(layoutConfig));
+      } catch {
+        // Ignore storage quota errors
+      }
+    }, [layoutConfig]);
+
+    const approvalSummary = useMemo(() => getSiteApprovalSummary(site.id), [site.id]);
 
     const summary = useMemo(
       () =>
@@ -125,6 +254,59 @@ export const CommandHomeDashboard: React.FC<CommandHomeDashboardProps> = React.m
       [hoveredSiteCode, budgetPlan.rows]
     );
 
+    // Deterministic Multi-Site Benchmark Scorecard Matrix
+    const scorecardRows = useMemo(() => {
+      return allSites.map((s) => {
+        const sJur = jurLookup[s.defaultJurisdiction] ?? jurisdiction;
+        const cvarRes = solveCvarReuse(s, sJur, {
+          volumeScale: 1.0,
+          riskAversionGamma: 0.6,
+          alpha: 0.95,
+          lorMultiplier: 1.0,
+          reuseBlendCap: 5.0,
+          encapBlendCap: 15.0,
+          allowL3Reuse: false,
+          enforceBlendingCaps: true,
+          wassersteinRadius: 0.05,
+        });
+        const trigger = Math.max(1e-6, s.baseGwCriterion * sJur.gwThresholdMultiplier);
+        const exceedanceRatio = s.groundTruth.sourceStrength / trigger;
+        const family = classifyAnalyteFamily(s.analyte);
+        return {
+          site: s,
+          jurisdiction: sJur,
+          family,
+          exceedanceRatio,
+          directCost: cvarRes.currentNode.directCostAud,
+          cvar95: cvarRes.currentNode.cvarAud,
+          savingsPct: cvarRes.savingsPct,
+          arrivalYr: s.groundTruth.medianArrivalYrBaseline,
+          seepageMYr: s.groundTruth.seepageVelocityMYr,
+        };
+      });
+    }, [allSites, jurLookup, jurisdiction]);
+
+    const filteredScorecardRows = useMemo(() => {
+      const q = scorecardSearch.trim().toLowerCase();
+      const filtered = scorecardRows.filter((r) => {
+        if (analyteFilter !== 'all' && r.family !== analyteFilter) return false;
+        if (!q) return true;
+        return (
+          r.site.code.toLowerCase().includes(q) ||
+          r.site.name.toLowerCase().includes(q) ||
+          r.site.country.toLowerCase().includes(q) ||
+          r.site.analyte.toLowerCase().includes(q) ||
+          r.jurisdiction.frameworkCode.toLowerCase().includes(q)
+        );
+      });
+      const dir = sortAsc ? 1 : -1;
+      return [...filtered].sort((a, b) => {
+        const av = a[sortKey];
+        const bv = b[sortKey];
+        return (av - bv) * dir;
+      });
+    }, [scorecardRows, scorecardSearch, analyteFilter, sortKey, sortAsc]);
+
     const cur = jurisdiction.currency;
     const totalVol =
       summary.cvar.currentNode.volReuseM3 +
@@ -143,474 +325,578 @@ export const CommandHomeDashboard: React.FC<CommandHomeDashboardProps> = React.m
       window.setTimeout(() => setCopiedBrief(false), 1800);
     };
 
+    const applyLayoutPreset = (presetId: LayoutPresetId) => {
+      const spec = LAYOUT_PRESETS[presetId];
+      setLayoutConfig({
+        order: [...spec.order],
+        hidden: [],
+        preset: presetId,
+      });
+      setLens(spec.lens);
+    };
+
+    const moveSection = (id: HomeSectionId, delta: -1 | 1) => {
+      setLayoutConfig((prev) => {
+        const idx = prev.order.indexOf(id);
+        const target = idx + delta;
+        if (idx === -1 || target < 0 || target >= prev.order.length) return prev;
+        const nextOrder = [...prev.order];
+        [nextOrder[idx], nextOrder[target]] = [nextOrder[target], nextOrder[idx]];
+        return { ...prev, order: nextOrder };
+      });
+    };
+
+    const toggleSectionHidden = (id: HomeSectionId) => {
+      setLayoutConfig((prev) => {
+        const isHidden = prev.hidden.includes(id);
+        return {
+          ...prev,
+          hidden: isHidden ? prev.hidden.filter((x) => x !== id) : [...prev.hidden, id],
+        };
+      });
+    };
+
     const maxCostInPlan = Math.max(100_000, ...budgetPlan.rows.map((r) => r.directCostAud));
+    const postAttVal = summary.eco.summaries[0]?.postAtt ?? 0;
 
-    return (
-      <div className="space-y-7">
-        {/* Executive Command Header & Quick-Launch Workflows */}
-        <section className="bg-[#f4f1ea] dark:bg-[#161616] border border-[#cfc8bc] dark:border-[#2a2a2a] rounded-md p-6 sm:p-7 space-y-6">
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 pb-5 border-b border-[#cfc8bc] dark:border-[#282828]">
-            <div className="space-y-1.5 max-w-2xl">
-              <div className="text-xs font-mono text-[#645f57] dark:text-[#9c968d]">
-                Command Overview · {site.code} ({site.country}) · {jurisdiction.frameworkCode} ·{' '}
-                {receipt}
-              </div>
-              <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-[#18181b] dark:text-[#f3f1ec] tracking-tight leading-tight">
-                {site.name}
-              </h1>
-              <p className="text-sm text-[#524d46] dark:text-[#a8a298] leading-relaxed">
-                {brief.verdict}
-              </p>
+    const renderSectionControls = (id: HomeSectionId, idx: number, total: number) => {
+      if (!customizeLayout) return null;
+      return (
+        <div className="mb-2 flex items-center justify-between gap-2 px-3 py-1.5 rounded border border-dashed border-[#1d4e89] bg-[#eef4fb] dark:bg-[#101c2c] text-[11px]">
+          <span className="font-mono font-semibold text-[#1d4e89] dark:text-[#93c5fd]">
+            Panel {idx + 1} · {SECTION_LABELS[id]}
+          </span>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              disabled={idx === 0}
+              onClick={() => moveSection(id, -1)}
+              className="p-1 rounded border border-[#cfc8bc] dark:border-[#333] bg-white dark:bg-[#181818] disabled:opacity-35"
+              title="Move section up"
+            >
+              <ArrowUp className="w-3 h-3" />
+            </button>
+            <button
+              type="button"
+              disabled={idx === total - 1}
+              onClick={() => moveSection(id, 1)}
+              className="p-1 rounded border border-[#cfc8bc] dark:border-[#333] bg-white dark:bg-[#181818] disabled:opacity-35"
+              title="Move section down"
+            >
+              <ArrowDown className="w-3 h-3" />
+            </button>
+            <button
+              type="button"
+              onClick={() => toggleSectionHidden(id)}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[#cfc8bc] dark:border-[#333] bg-white dark:bg-[#181818] text-[#9f1d35] dark:text-[#f87171]"
+              title="Hide section"
+            >
+              <EyeOff className="w-3 h-3" />
+              Hide
+            </button>
+          </div>
+        </div>
+      );
+    };
+
+    const renderSectionBody = (id: HomeSectionId) => {
+      if (id === 'alerts') {
+        return (
+          <section className="space-y-3" aria-label="Live Regulatory Threshold Sensitivity Alerts">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-sm font-semibold text-[#18181b] dark:text-[#f3f1ec] flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-[#b91c1c] dark:text-[#f87171]" />
+                Live Regulatory Threshold Sensitivity Alerts
+              </h2>
+              <button
+                type="button"
+                onClick={onOpenMatrixStudio}
+                className="text-xs font-medium text-[#b91c1c] dark:text-[#f87171] hover:underline"
+              >
+                Compare all 7 jurisdictions →
+              </button>
             </div>
-
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={onOpenWizard}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#b91c1c] hover:bg-[#991b1b] rounded-md whitespace-nowrap"
-              >
-                <Wand2 className="w-3.5 h-3.5" />
-                Guided Decision Wizard
-              </button>
-              <button
-                type="button"
-                onClick={onOpenLabQa}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#faf7f1] dark:bg-[#202020] border border-[#cfc8bc] dark:border-[#323232] hover:border-[#b91c1c] rounded-md whitespace-nowrap"
-              >
-                <FlaskConical className="w-3.5 h-3.5 text-[#1d4e89] dark:text-[#60a5fa]" />
-                Lab EDD QA/QC
-              </button>
-              <button
-                type="button"
-                onClick={onToggleDiffBar}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#faf7f1] dark:bg-[#202020] border border-[#cfc8bc] dark:border-[#323232] hover:border-[#0f766e] rounded-md whitespace-nowrap"
-              >
-                <GitCompare className="w-3.5 h-3.5 text-[#0f766e] dark:text-[#34d399]" />
-                A/B Scenario Diff
-              </button>
-              <button
-                type="button"
-                onClick={onOpenOutputPdf}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#faf7f1] dark:bg-[#202020] border border-[#cfc8bc] dark:border-[#323232] hover:border-[#9a7332] rounded-md whitespace-nowrap"
-              >
-                <FileCheck2 className="w-3.5 h-3.5 text-[#9a7332]" />
-                Audit PDF &amp; Deck
-              </button>
-            </div>
-          </div>
-
-          {/* 4-Column Primary KPI Strip (Click any KPI to jump straight to its model) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            <button
-              type="button"
-              onClick={() => onNavigateModule('cvar')}
-              className="text-left p-4 rounded-md bg-[#faf7f1] dark:bg-[#1c1c1c] border border-[#d6cfc3] dark:border-[#2a2a2a] hover:border-[#0f766e] group"
-            >
-              <div className="flex items-center justify-between text-xs text-[#645f57] dark:text-[#9c968d]">
-                <span>Direct Disposal Cost</span>
-                <ArrowRight className="w-3.5 h-3.5 opacity-50 group-hover:opacity-100 group-hover:translate-x-0.5 transition-transform" />
-              </div>
-              <div className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-[#18181b] dark:text-[#f3f1ec]">
-                {cur} {Math.round(summary.cvar.currentNode.directCostAud).toLocaleString()}
-              </div>
-              <div className="mt-1 text-xs font-mono text-[#0f766e] dark:text-[#34d399]">
-                −{summary.cvar.savingsPct.toFixed(1)}% vs all-landfill · {divertedPct.toFixed(0)}% diverted
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onNavigateModule('cvar')}
-              className="text-left p-4 rounded-md bg-[#faf7f1] dark:bg-[#1c1c1c] border border-[#d6cfc3] dark:border-[#2a2a2a] hover:border-[#b91c1c] group"
-            >
-              <div className="flex items-center justify-between text-xs text-[#645f57] dark:text-[#9c968d]">
-                <span>95% Tail CVaR Clawback</span>
-                <ArrowRight className="w-3.5 h-3.5 opacity-50 group-hover:opacity-100 group-hover:translate-x-0.5 transition-transform" />
-              </div>
-              <div className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-[#9f1d35] dark:text-[#f87171]">
-                {cur} {Math.round(summary.cvar.currentNode.cvarAud).toLocaleString()}
-              </div>
-              <div className="mt-1 text-xs font-mono text-[#645f57] dark:text-[#9c968d]">
-                Net EVSI +{cur} {Math.round(summary.evsi.maxNetEvsiAud).toLocaleString()} (+
-                {summary.evsi.optimalExtraSamples} samples)
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onNavigateModule('econometrics')}
-              className="text-left p-4 rounded-md bg-[#faf7f1] dark:bg-[#1c1c1c] border border-[#d6cfc3] dark:border-[#2a2a2a] hover:border-[#1d4e89] group"
-            >
-              <div className="flex items-center justify-between text-xs text-[#645f57] dark:text-[#9c968d]">
-                <span>Causal Notice ATT (Model A)</span>
-                <ArrowRight className="w-3.5 h-3.5 opacity-50 group-hover:opacity-100 group-hover:translate-x-0.5 transition-transform" />
-              </div>
-              <div className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-[#1d4e89] dark:text-[#60a5fa]">
-                {(summary.eco.summaries[0]?.postAtt ?? 0).toFixed(3)} log
-              </div>
-              <div className="mt-1 text-xs font-mono text-[#645f57] dark:text-[#9c968d]">
-                {(summary.cvar.censoringRate * 100).toFixed(0)}% &lt;LOR · Tobit-CF bias-corrected
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onNavigateModule('twin')}
-              className="text-left p-4 rounded-md bg-[#faf7f1] dark:bg-[#1c1c1c] border border-[#d6cfc3] dark:border-[#2a2a2a] hover:border-[#9a7332] group"
-            >
-              <div className="flex items-center justify-between text-xs text-[#645f57] dark:text-[#9c968d]">
-                <span>50-Yr Receptor Arrival (Model E)</span>
-                <ArrowRight className="w-3.5 h-3.5 opacity-50 group-hover:opacity-100 group-hover:translate-x-0.5 transition-transform" />
-              </div>
-              <div className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-[#18181b] dark:text-[#f3f1ec]">
-                {summary.twin.medianArrivalYr && summary.twin.medianArrivalYr > 0
-                  ? `${summary.twin.medianArrivalYr.toFixed(1)} yr`
-                  : '> 50 yr'}
-              </div>
-              <div className="mt-1 text-xs font-mono text-[#645f57] dark:text-[#9c968d]">
-                GW trigger {gwTrigger.toFixed(3)} {site.gwUnit} · {site.wells.length} bores
-              </div>
-            </button>
-          </div>
-        </section>
-
-        {/* Live Regulatory Threshold Sensitivity Alerts */}
-        <section className="space-y-3" aria-label="Live Regulatory Threshold Sensitivity Alerts">
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="text-sm font-semibold text-[#18181b] dark:text-[#f3f1ec] flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-[#b91c1c] dark:text-[#f87171]" />
-              Live Regulatory Threshold Sensitivity Alerts
-            </h2>
-            <button
-              type="button"
-              onClick={onOpenMatrixStudio}
-              className="text-xs font-medium text-[#b91c1c] dark:text-[#f87171] hover:underline"
-            >
-              Compare all 7 jurisdictions →
-            </button>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {brief.alerts.map((alert) => {
-              const borderClass =
-                alert.severity === 'critical'
-                  ? 'border-l-[#b91c1c] border-[#d6cfc3] dark:border-[#2c2c2c]'
-                  : alert.severity === 'warning'
-                  ? 'border-l-[#b07d2b] border-[#d6cfc3] dark:border-[#2c2c2c]'
-                  : 'border-l-[#0f766e] border-[#d6cfc3] dark:border-[#2c2c2c]';
-              return (
-                <div
-                  key={alert.id}
-                  className={`bg-[#f4f1ea] dark:bg-[#161616] border border-l-4 ${borderClass} rounded-md p-4 flex flex-col justify-between gap-3`}
-                >
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-[#645f57] dark:text-[#9c968d]">
-                      <span
-                        className={
-                          alert.severity === 'critical'
-                            ? 'text-[#b91c1c] dark:text-[#f87171] font-semibold uppercase'
-                            : alert.severity === 'warning'
-                            ? 'text-[#9a6316] dark:text-[#fbbf24] font-semibold uppercase'
-                            : 'text-[#0f766e] dark:text-[#34d399] font-semibold uppercase'
-                        }
-                      >
-                        {alert.severity}
-                      </span>
-                      <span>{alert.metricTag}</span>
-                    </div>
-                    <div className="text-sm font-semibold text-[#18181b] dark:text-[#f3f1ec]">
-                      {alert.title}
-                    </div>
-                    <p className="text-xs text-[#524d46] dark:text-[#a8a298] leading-relaxed">
-                      {alert.detail}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onNavigateModule(alert.targetModule)}
-                    className="self-start inline-flex items-center gap-1 text-xs font-medium text-[#b91c1c] dark:text-[#f87171] hover:underline"
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {brief.alerts.map((alert) => {
+                const borderClass =
+                  alert.severity === 'critical'
+                    ? 'border-l-[#b91c1c] border-[#d6cfc3] dark:border-[#2c2c2c]'
+                    : alert.severity === 'warning'
+                    ? 'border-l-[#b07d2b] border-[#d6cfc3] dark:border-[#2c2c2c]'
+                    : 'border-l-[#0f766e] border-[#d6cfc3] dark:border-[#2c2c2c]';
+                return (
+                  <div
+                    key={alert.id}
+                    className={`bg-[#f4f1ea] dark:bg-[#161616] border border-l-4 ${borderClass} rounded-md p-4 flex flex-col justify-between gap-3`}
                   >
-                    {alert.actionLabel}
-                    <ArrowRight className="w-3 h-3" />
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        </section>
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-[#645f57] dark:text-[#9c968d]">
+                        <span
+                          className={
+                            alert.severity === 'critical'
+                              ? 'text-[#b91c1c] dark:text-[#f87171] font-semibold uppercase'
+                              : alert.severity === 'warning'
+                              ? 'text-[#9a6316] dark:text-[#fbbf24] font-semibold uppercase'
+                              : 'text-[#0f766e] dark:text-[#34d399] font-semibold uppercase'
+                          }
+                        >
+                          {alert.severity}
+                        </span>
+                        <span>{alert.metricTag}</span>
+                      </div>
+                      <div className="text-sm font-semibold text-[#18181b] dark:text-[#f3f1ec]">
+                        {alert.title}
+                      </div>
+                      <p className="text-xs text-[#524d46] dark:text-[#a8a298] leading-relaxed">
+                        {alert.detail}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onNavigateModule(alert.targetModule)}
+                      className="self-start inline-flex items-center gap-1 text-xs font-medium text-[#b91c1c] dark:text-[#f87171] hover:underline"
+                    >
+                      {alert.actionLabel}
+                      <ArrowRight className="w-3 h-3" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        );
+      }
 
-        {/* Two-Column Deep Command Stage: Left = Deterministic Audit Brief with Citations, Right = Interactive Multi-Site Budget Optimizer */}
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-          {/* Deterministic Auto-Generated Audit Brief with Live Citations */}
-          <section className="xl:col-span-6 bg-[#f4f1ea] dark:bg-[#161616] border border-[#cfc8bc] dark:border-[#2a2a2a] rounded-md p-6 space-y-5">
-            <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-[#cfc8bc] dark:border-[#282828]">
-              <div>
-                <div className="text-[11px] font-mono text-[#645f57] dark:text-[#9c968d]">
-                  Deterministic Narrative Engine · Zero-Hallucination Live Citations
+      if (id === 'brief_budget') {
+        return (
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+            {/* Deterministic Auto-Generated Audit Brief with Live Citations */}
+            <section className="xl:col-span-6 bg-[#f4f1ea] dark:bg-[#161616] border border-[#cfc8bc] dark:border-[#2a2a2a] rounded-md p-6 space-y-5">
+              <div className="space-y-2.5 pb-4 border-b border-[#cfc8bc] dark:border-[#282828]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-[11px] font-mono text-[#645f57] dark:text-[#9c968d]">
+                    Deterministic Narrative Engine · Live Citations
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <div
+                      role="group"
+                      aria-label="Audit Brief Audience Lens"
+                      className="inline-flex items-center p-0.5 bg-[#e8e3dc] dark:bg-[#111111] border border-[#cfc8bc] dark:border-[#2c2c2c] rounded"
+                    >
+                      {(
+                        [
+                          ['consultant', 'Consultant'],
+                          ['research', 'Academic'],
+                          ['regulator', 'Regulator'],
+                        ] as [AudienceLens, string][]
+                      ).map(([lensId, label]) => (
+                        <button
+                          key={lensId}
+                          type="button"
+                          onClick={() => setLens(lensId)}
+                          className={`px-2.5 py-1 text-[11px] font-medium rounded-xs whitespace-nowrap ${
+                            lens === lensId
+                              ? 'bg-[#18181b] dark:bg-[#f3f1ec] text-white dark:text-[#0f0f0f]'
+                              : 'text-[#524d46] dark:text-[#9c968d] hover:text-[#18181b] dark:hover:text-white'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleCopyBrief}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#faf7f1] dark:bg-[#202020] border border-[#cfc8bc] dark:border-[#323232] hover:border-[#b91c1c] rounded"
+                    >
+                      {copiedBrief ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 text-[#0f766e]" />
+                          Copied
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5" />
+                          Copy MD
+                        </>
+                      )}
+                    </button>
+                  </div>
                 </div>
-                <h2 className="font-editorial text-lg font-bold text-[#18181b] dark:text-[#f3f1ec] mt-0.5">
+                <h2 className="w-full font-editorial text-lg font-bold text-[#18181b] dark:text-[#f3f1ec]">
                   Auto-Generated Statutory Audit Brief
                 </h2>
               </div>
 
-              <div className="flex items-center gap-2">
-                <div
-                  role="group"
-                  aria-label="Audit Brief Audience Lens"
-                  className="inline-flex items-center p-0.5 bg-[#e8e3dc] dark:bg-[#111111] border border-[#cfc8bc] dark:border-[#2c2c2c] rounded"
-                >
+              <div className="space-y-4">
+                {brief.sections.map((sec) => (
+                  <div key={sec.heading} className="space-y-1">
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-[#18181b] dark:text-[#f3f1ec]">
+                      {sec.heading}
+                    </h3>
+                    <p className="text-xs sm:text-[13px] text-[#3f3a34] dark:text-[#c9c3b8] leading-relaxed">
+                      {sec.body}
+                    </p>
+                  </div>
+                ))}
+              </div>
+
+              {/* Live Statutory & Methodological Citations */}
+              <div className="pt-4 border-t border-[#d6cfc3] dark:border-[#282828] space-y-2">
+                <div className="text-[11px] font-mono uppercase tracking-wider text-[#645f57] dark:text-[#9c968d]">
+                  Live Statutory &amp; Methodological Citations
+                </div>
+                <ol className="space-y-1.5 text-[11px] text-[#524d46] dark:text-[#a8a298] leading-relaxed">
+                  {brief.citations.map((c) => (
+                    <li key={c.id} className="flex items-start gap-2">
+                      <span className="font-mono font-semibold text-[#b91c1c] dark:text-[#f87171] shrink-0">
+                        [{c.id}]
+                      </span>
+                      <span>
+                        <strong className="text-[#18181b] dark:text-[#f3f1ec]">{c.label}:</strong>{' '}
+                        {c.reference}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            </section>
+
+            {/* Interactive Multi-Site Remediation Budget Optimizer */}
+            <section className="xl:col-span-6 bg-[#f4f1ea] dark:bg-[#161616] border border-[#cfc8bc] dark:border-[#2a2a2a] rounded-md p-6 space-y-5">
+              <div className="space-y-2.5 pb-4 border-b border-[#cfc8bc] dark:border-[#282828]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-[11px] font-mono text-[#645f57] dark:text-[#9c968d]">
+                    Portfolio Capital Allocation · {allSites.length} Sites Ranked by Marginal ROI/$
+                  </div>
+                  <div
+                    role="group"
+                    aria-label="Portfolio Allocation Priority"
+                    className="inline-flex items-center p-0.5 bg-[#e8e3dc] dark:bg-[#111111] border border-[#cfc8bc] dark:border-[#2c2c2c] rounded shrink-0"
+                  >
+                    {(
+                      [
+                        ['balanced', 'Balanced'],
+                        ['risk_first', 'Risk-First'],
+                        ['cost_savings', 'Savings'],
+                      ] as const
+                    ).map(([mode, lbl]) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() => setPriorityMode(mode)}
+                        className={`px-2 py-1 text-[11px] font-medium rounded-xs whitespace-nowrap ${
+                          priorityMode === mode
+                            ? 'bg-[#b91c1c] text-white'
+                            : 'text-[#524d46] dark:text-[#9c968d] hover:text-[#18181b] dark:hover:text-white'
+                        }`}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <h2 className="w-full font-editorial text-lg font-bold text-[#18181b] dark:text-[#f3f1ec]">
+                  Interactive Multi-Site Remediation Budget Optimizer
+                </h2>
+              </div>
+
+              {/* Budget & Carbon Price Sliders */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <div className="flex items-baseline justify-between mb-1">
+                    <label htmlFor="home-budget-cap" className="text-xs font-medium">
+                      Capital Budget Envelope
+                    </label>
+                    <span className="font-mono text-xs font-semibold tabular-nums text-[#b91c1c] dark:text-[#f87171]">
+                      ${budgetM.toFixed(2)}M
+                    </span>
+                  </div>
+                  <input
+                    id="home-budget-cap"
+                    type="range"
+                    min={0.5}
+                    max={6.5}
+                    step={0.1}
+                    value={budgetM}
+                    onChange={(e) => setBudgetM(parseFloat(e.target.value))}
+                    className="sci-slider"
+                  />
+                </div>
+                <div>
+                  <div className="flex items-baseline justify-between mb-1">
+                    <label htmlFor="home-carbon-price" className="text-xs font-medium">
+                      Carbon Shadow Price
+                    </label>
+                    <span className="font-mono text-xs font-semibold tabular-nums">
+                      ${carbonPrice} / tCO₂e
+                    </span>
+                  </div>
+                  <input
+                    id="home-carbon-price"
+                    type="range"
+                    min={30}
+                    max={220}
+                    step={5}
+                    value={carbonPrice}
+                    onChange={(e) => setCarbonPrice(parseInt(e.target.value, 10))}
+                    className="sci-slider"
+                  />
+                </div>
+              </div>
+
+              {/* Portfolio Totals Strip */}
+              <div className="grid grid-cols-3 gap-3 py-3 border-y border-[#d6cfc3] dark:border-[#282828] text-xs">
+                <div>
+                  <div className="text-[#645f57] dark:text-[#9c968d]">Sites Funded</div>
+                  <div className="font-mono text-base font-semibold tabular-nums text-[#0f766e] dark:text-[#34d399]">
+                    {budgetPlan.fundedCount} / {budgetPlan.totalSites}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[#645f57] dark:text-[#9c968d]">Disposal Savings</div>
+                  <div className="font-mono text-base font-semibold tabular-nums">
+                    ${(budgetPlan.totalSavingsAud / 1_000_000).toFixed(2)}M
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[#645f57] dark:text-[#9c968d]">CO₂e Avoided</div>
+                  <div className="font-mono text-base font-semibold tabular-nums">
+                    {budgetPlan.totalCo2AvoidedTonnes.toFixed(0)} t
+                  </div>
+                </div>
+              </div>
+
+              {/* Interactive Clickable Capital-Efficiency Ranking Bars */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-[11px] font-mono text-[#645f57] dark:text-[#9c968d]">
+                  <span>Click any site row to open in Model C</span>
+                  <span>
+                    {hoveredBudgetRow
+                      ? `${hoveredBudgetRow.site.code}: ROI ${hoveredBudgetRow.roiPerDollar.toFixed(
+                          2
+                        )}× · ${hoveredBudgetRow.avoidedCo2Tonnes.toFixed(0)}t CO₂e`
+                      : `Remaining: $${(budgetPlan.remainingAud / 1000).toFixed(0)}k`}
+                  </span>
+                </div>
+
+                <div className="space-y-1.5 max-h-[270px] overflow-y-auto pr-1">
+                  {budgetPlan.rows.map((row) => {
+                    const widthPct = Math.max(8, (row.directCostAud / maxCostInPlan) * 100);
+                    return (
+                      <button
+                        key={row.site.id}
+                        type="button"
+                        onMouseEnter={() => setHoveredSiteCode(row.site.code)}
+                        onMouseLeave={() => setHoveredSiteCode(null)}
+                        onClick={() => onSelectSiteAndModule(row.site.id, 'cvar')}
+                        className="w-full text-left p-2 rounded border border-transparent hover:border-[#cfc8bc] dark:hover:border-[#323232] hover:bg-[#faf7f1] dark:hover:bg-[#1d1d1d] flex items-center gap-3 text-xs"
+                      >
+                        <span
+                          className={`font-mono text-[11px] font-semibold w-12 shrink-0 ${
+                            row.funded
+                              ? 'text-[#0f766e] dark:text-[#34d399]'
+                              : 'text-[#716b63] dark:text-[#78716c]'
+                          }`}
+                        >
+                          {row.site.code}
+                        </span>
+                        <div className="flex-1 min-w-0 space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="truncate font-medium text-[#18181b] dark:text-[#f3f1ec]">
+                              {row.site.name}
+                            </span>
+                            <span className="font-mono text-[11px] tabular-nums shrink-0 text-[#524d46] dark:text-[#a8a298]">
+                              ${Math.round(row.directCostAud / 1000).toLocaleString()}k ·{' '}
+                              {row.roiPerDollar.toFixed(2)}×
+                            </span>
+                          </div>
+                          <div className="h-2 w-full bg-[#e2dcd2] dark:bg-[#242424] rounded-xs overflow-hidden">
+                            <div
+                              className="h-full rounded-xs"
+                              style={{
+                                width: `${widthPct}%`,
+                                backgroundColor: row.funded ? '#0f766e' : '#94a3b8',
+                                opacity: row.funded ? 0.92 : 0.45,
+                              }}
+                            />
+                          </div>
+                        </div>
+                        <span className="font-mono text-[10px] uppercase tracking-wider w-14 text-right shrink-0">
+                          {row.funded ? (
+                            <span className="text-[#0f766e] dark:text-[#34d399] font-semibold">
+                              Funded
+                            </span>
+                          ) : (
+                            <span className="text-[#716b63] dark:text-[#78716c]">Defer</span>
+                          )}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </section>
+          </div>
+        );
+      }
+
+      if (id === 'scorecard') {
+        return (
+          <section className="bg-[#f4f1ea] dark:bg-[#161616] border border-[#cfc8bc] dark:border-[#2a2a2a] rounded-md p-6 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-[#cfc8bc] dark:border-[#282828]">
+              <div>
+                <div className="text-[11px] font-mono text-[#645f57] dark:text-[#9c968d]">
+                  Portfolio Risk Matrix · {filteredScorecardRows.length} of {allSites.length} Sites Shown
+                </div>
+                <h2 className="font-editorial text-lg font-bold text-[#18181b] dark:text-[#f3f1ec] mt-0.5">
+                  Filterable &amp; Sortable Multi-Site Benchmark Scorecard
+                </h2>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-[#716b63] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={scorecardSearch}
+                    onChange={(e) => setScorecardSearch(e.target.value)}
+                    placeholder="Filter site, country, analyte..."
+                    className="rounded border border-[#cfc8bc] dark:border-[#323232] bg-[#faf8f4] dark:bg-[#121212] pl-8 pr-2.5 py-1 text-xs text-[#18181b] dark:text-[#f3f1ec] w-48"
+                  />
+                </div>
+                <div className="inline-flex items-center p-0.5 rounded border border-[#cfc8bc] dark:border-[#303030] bg-[#e8e3dc] dark:bg-[#111]">
                   {(
                     [
-                      ['consultant', 'Consultant'],
-                      ['research', 'Academic'],
-                      ['regulator', 'Regulator'],
-                    ] as [AudienceLens, string][]
-                  ).map(([id, label]) => (
+                      ['all', 'All'],
+                      ['pfas', 'PFAS'],
+                      ['solvents', 'Solvents/BTEX'],
+                      ['metals', 'Metals/PAH'],
+                    ] as const
+                  ).map(([fam, lbl]) => (
                     <button
-                      key={id}
+                      key={fam}
                       type="button"
-                      onClick={() => setLens(id)}
-                      className={`px-2.5 py-1 text-[11px] font-medium rounded-xs whitespace-nowrap ${
-                        lens === id
+                      onClick={() => setAnalyteFilter(fam)}
+                      className={`px-2 py-0.5 text-[11px] font-medium rounded-xs whitespace-nowrap ${
+                        analyteFilter === fam
                           ? 'bg-[#18181b] dark:bg-[#f3f1ec] text-white dark:text-[#0f0f0f]'
                           : 'text-[#524d46] dark:text-[#9c968d] hover:text-[#18181b] dark:hover:text-white'
                       }`}
                     >
-                      {label}
+                      {lbl}
                     </button>
                   ))}
                 </div>
+                <select
+                  aria-label="Sort scorecard by metric"
+                  value={sortKey}
+                  onChange={(e) => setSortKey(e.target.value as ScorecardSortKey)}
+                  className="rounded border border-[#cfc8bc] dark:border-[#323232] bg-[#faf8f4] dark:bg-[#121212] px-2 py-1 text-xs text-[#18181b] dark:text-[#f3f1ec]"
+                >
+                  <option value="exceedanceRatio">Sort: Exceedance Ratio</option>
+                  <option value="directCost">Sort: Direct Cost</option>
+                  <option value="cvar95">Sort: 95% CVaR</option>
+                  <option value="arrivalYr">Sort: 50-Yr Arrival</option>
+                  <option value="savingsPct">Sort: Reuse Savings %</option>
+                </select>
                 <button
                   type="button"
-                  onClick={handleCopyBrief}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#faf7f1] dark:bg-[#202020] border border-[#cfc8bc] dark:border-[#323232] hover:border-[#b91c1c] rounded"
+                  onClick={() => setSortAsc((v) => !v)}
+                  className="px-2 py-1 text-[11px] font-mono rounded border border-[#cfc8bc] dark:border-[#323232] bg-[#faf8f4] dark:bg-[#1a1a1a] hover:border-[#b91c1c]"
+                  title="Toggle ascending/descending sort order"
                 >
-                  {copiedBrief ? (
-                    <>
-                      <Check className="w-3.5 h-3.5 text-[#0f766e]" />
-                      Copied
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3.5 h-3.5" />
-                      Copy MD
-                    </>
-                  )}
+                  {sortAsc ? 'ASC ↑' : 'DESC ↓'}
                 </button>
               </div>
             </div>
 
-            <div className="space-y-4">
-              {brief.sections.map((sec) => (
-                <div key={sec.heading} className="space-y-1">
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-[#18181b] dark:text-[#f3f1ec]">
-                    {sec.heading}
-                  </h3>
-                  <p className="text-xs sm:text-[13px] text-[#3f3a34] dark:text-[#c9c3b8] leading-relaxed">
-                    {sec.body}
-                  </p>
-                </div>
-              ))}
-            </div>
-
-            {/* Live Statutory & Methodological Citations */}
-            <div className="pt-4 border-t border-[#d6cfc3] dark:border-[#282828] space-y-2">
-              <div className="text-[11px] font-mono uppercase tracking-wider text-[#645f57] dark:text-[#9c968d]">
-                Live Statutory &amp; Methodological Citations
-              </div>
-              <ol className="space-y-1.5 text-[11px] text-[#524d46] dark:text-[#a8a298] leading-relaxed">
-                {brief.citations.map((c) => (
-                  <li key={c.id} className="flex items-start gap-2">
-                    <span className="font-mono font-semibold text-[#b91c1c] dark:text-[#f87171] shrink-0">
-                      [{c.id}]
-                    </span>
-                    <span>
-                      <strong className="text-[#18181b] dark:text-[#f3f1ec]">{c.label}:</strong>{' '}
-                      {c.reference}
-                    </span>
-                  </li>
-                ))}
-              </ol>
-            </div>
-          </section>
-
-          {/* Interactive Multi-Site Remediation Budget Optimizer */}
-          <section className="xl:col-span-6 bg-[#f4f1ea] dark:bg-[#161616] border border-[#cfc8bc] dark:border-[#2a2a2a] rounded-md p-6 space-y-5">
-            <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-[#cfc8bc] dark:border-[#282828]">
-              <div>
-                <div className="text-[11px] font-mono text-[#645f57] dark:text-[#9c968d]">
-                  Portfolio Capital Allocation · {allSites.length} Sites Ranked by Marginal ROI/$
-                </div>
-                <h2 className="font-editorial text-lg font-bold text-[#18181b] dark:text-[#f3f1ec] mt-0.5">
-                  Interactive Multi-Site Remediation Budget Optimizer
-                </h2>
-              </div>
-              <div
-                role="group"
-                aria-label="Portfolio Allocation Priority"
-                className="inline-flex items-center p-0.5 bg-[#e8e3dc] dark:bg-[#111111] border border-[#cfc8bc] dark:border-[#2c2c2c] rounded"
-              >
-                {(
-                  [
-                    ['balanced', 'Balanced'],
-                    ['risk_first', 'Risk-First'],
-                    ['cost_savings', 'Savings'],
-                  ] as const
-                ).map(([mode, lbl]) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    onClick={() => setPriorityMode(mode)}
-                    className={`px-2 py-1 text-[11px] font-medium rounded-xs whitespace-nowrap ${
-                      priorityMode === mode
-                        ? 'bg-[#b91c1c] text-white'
-                        : 'text-[#524d46] dark:text-[#9c968d] hover:text-[#18181b] dark:hover:text-white'
-                    }`}
-                  >
-                    {lbl}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Budget & Carbon Price Sliders */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <div className="flex items-baseline justify-between mb-1">
-                  <label htmlFor="home-budget-cap" className="text-xs font-medium">
-                    Capital Budget Envelope
-                  </label>
-                  <span className="font-mono text-xs font-semibold tabular-nums text-[#b91c1c] dark:text-[#f87171]">
-                    ${budgetM.toFixed(2)}M
-                  </span>
-                </div>
-                <input
-                  id="home-budget-cap"
-                  type="range"
-                  min={0.5}
-                  max={6.5}
-                  step={0.1}
-                  value={budgetM}
-                  onChange={(e) => setBudgetM(parseFloat(e.target.value))}
-                  className="sci-slider"
-                />
-              </div>
-              <div>
-                <div className="flex items-baseline justify-between mb-1">
-                  <label htmlFor="home-carbon-price" className="text-xs font-medium">
-                    Carbon Shadow Price
-                  </label>
-                  <span className="font-mono text-xs font-semibold tabular-nums">
-                    ${carbonPrice} / tCO₂e
-                  </span>
-                </div>
-                <input
-                  id="home-carbon-price"
-                  type="range"
-                  min={30}
-                  max={220}
-                  step={5}
-                  value={carbonPrice}
-                  onChange={(e) => setCarbonPrice(parseInt(e.target.value, 10))}
-                  className="sci-slider"
-                />
-              </div>
-            </div>
-
-            {/* Portfolio Totals Strip */}
-            <div className="grid grid-cols-3 gap-3 py-3 border-y border-[#d6cfc3] dark:border-[#282828] text-xs">
-              <div>
-                <div className="text-[#645f57] dark:text-[#9c968d]">Sites Funded</div>
-                <div className="font-mono text-base font-semibold tabular-nums text-[#0f766e] dark:text-[#34d399]">
-                  {budgetPlan.fundedCount} / {budgetPlan.totalSites}
-                </div>
-              </div>
-              <div>
-                <div className="text-[#645f57] dark:text-[#9c968d]">Disposal Savings</div>
-                <div className="font-mono text-base font-semibold tabular-nums">
-                  ${(budgetPlan.totalSavingsAud / 1_000_000).toFixed(2)}M
-                </div>
-              </div>
-              <div>
-                <div className="text-[#645f57] dark:text-[#9c968d]">CO₂e Avoided</div>
-                <div className="font-mono text-base font-semibold tabular-nums">
-                  {budgetPlan.totalCo2AvoidedTonnes.toFixed(0)} t
-                </div>
-              </div>
-            </div>
-
-            {/* Interactive Clickable Capital-Efficiency Ranking Bars */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between text-[11px] font-mono text-[#645f57] dark:text-[#9c968d]">
-                <span>Click any site row to open in Model C</span>
-                <span>
-                  {hoveredBudgetRow
-                    ? `${hoveredBudgetRow.site.code}: ROI ${hoveredBudgetRow.roiPerDollar.toFixed(
-                        2
-                      )}× · ${hoveredBudgetRow.avoidedCo2Tonnes.toFixed(0)}t CO₂e`
-                    : `Remaining: $${(budgetPlan.remainingAud / 1000).toFixed(0)}k`}
-                </span>
-              </div>
-
-              <div className="space-y-1.5 max-h-[270px] overflow-y-auto pr-1">
-                {budgetPlan.rows.map((row) => {
-                  const widthPct = Math.max(8, (row.directCostAud / maxCostInPlan) * 100);
-                  return (
-                    <button
-                      key={row.site.id}
-                      type="button"
-                      onMouseEnter={() => setHoveredSiteCode(row.site.code)}
-                      onMouseLeave={() => setHoveredSiteCode(null)}
-                      onClick={() => onSelectSiteAndModule(row.site.id, 'cvar')}
-                      className="w-full text-left p-2 rounded border border-transparent hover:border-[#cfc8bc] dark:hover:border-[#323232] hover:bg-[#faf7f1] dark:hover:bg-[#1d1d1d] flex items-center gap-3 text-xs"
-                    >
-                      <span
-                        className={`font-mono text-[11px] font-semibold w-12 shrink-0 ${
-                          row.funded
-                            ? 'text-[#0f766e] dark:text-[#34d399]'
-                            : 'text-[#716b63] dark:text-[#78716c]'
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs border-collapse">
+                <thead>
+                  <tr className="border-b-2 border-[#cfc8bc] dark:border-[#2e2e2e] text-left font-mono text-[10px] uppercase tracking-wider text-[#645f57] dark:text-[#9c968d]">
+                    <th className="py-2 pr-3">Site &amp; Country</th>
+                    <th className="py-2 px-2">Analyte</th>
+                    <th className="py-2 px-2">Rule Graph</th>
+                    <th className="py-2 px-2 text-right">Peak / Trigger</th>
+                    <th className="py-2 px-2 text-right">Direct Cost</th>
+                    <th className="py-2 px-2 text-right">95% CVaR</th>
+                    <th className="py-2 px-2 text-right">Savings</th>
+                    <th className="py-2 pl-2 text-right">Arrival (yr)</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#e2dcd2] dark:divide-[#242424]">
+                  {filteredScorecardRows.map((row) => {
+                    const isCurrent = row.site.id === site.id;
+                    return (
+                      <tr
+                        key={row.site.id}
+                        onClick={() => onSelectSiteAndModule(row.site.id, 'cvar')}
+                        className={`cursor-pointer transition-colors ${
+                          isCurrent
+                            ? 'bg-[#e8e3dc]/80 dark:bg-[#222222]'
+                            : 'hover:bg-[#faf8f4] dark:hover:bg-[#1d1d1d]'
                         }`}
                       >
-                        {row.site.code}
-                      </span>
-                      <div className="flex-1 min-w-0 space-y-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="truncate font-medium text-[#18181b] dark:text-[#f3f1ec]">
-                            {row.site.name}
-                          </span>
-                          <span className="font-mono text-[11px] tabular-nums shrink-0 text-[#524d46] dark:text-[#a8a298]">
-                            ${Math.round(row.directCostAud / 1000).toLocaleString()}k ·{' '}
-                            {row.roiPerDollar.toFixed(2)}×
-                          </span>
-                        </div>
-                        <div className="h-2 w-full bg-[#e2dcd2] dark:bg-[#242424] rounded-xs overflow-hidden">
-                          <div
-                            className="h-full rounded-xs"
-                            style={{
-                              width: `${widthPct}%`,
-                              backgroundColor: row.funded ? '#0f766e' : '#94a3b8',
-                              opacity: row.funded ? 0.92 : 0.45,
-                            }}
-                          />
-                        </div>
-                      </div>
-                      <span className="font-mono text-[10px] uppercase tracking-wider w-14 text-right shrink-0">
-                        {row.funded ? (
-                          <span className="text-[#0f766e] dark:text-[#34d399] font-semibold">
-                            Funded
-                          </span>
-                        ) : (
-                          <span className="text-[#716b63] dark:text-[#78716c]">Defer</span>
-                        )}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
+                        <td className="py-2.5 pr-3">
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono font-bold text-[#b91c1c] dark:text-[#f87171]">
+                              {row.site.code}
+                            </span>
+                            <span className="font-medium text-[#18181b] dark:text-[#f3f1ec] truncate max-w-[200px]">
+                              {row.site.name}
+                            </span>
+                            {isCurrent && (
+                              <span className="text-[9px] font-mono uppercase px-1 py-0.5 rounded bg-[#0f766e]/15 text-[#0f766e] dark:text-[#34d399]">
+                                Active
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[10px] text-[#645f57] dark:text-[#9c968d]">
+                            {row.site.country} · v={row.seepageMYr} m/yr
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-2 text-[#3f3a34] dark:text-[#c9c3b8]">
+                          {row.site.analyte}
+                        </td>
+                        <td className="py-2.5 px-2 font-mono text-[11px] text-[#524d46] dark:text-[#a8a298]">
+                          {row.jurisdiction.frameworkCode}
+                        </td>
+                        <td
+                          className={`py-2.5 px-2 text-right font-mono tabular-nums font-semibold ${
+                            row.exceedanceRatio >= 10
+                              ? 'text-[#b91c1c] dark:text-[#f87171]'
+                              : row.exceedanceRatio >= 2
+                              ? 'text-[#9a6316] dark:text-[#fbbf24]'
+                              : 'text-[#0f766e] dark:text-[#34d399]'
+                          }`}
+                        >
+                          {row.exceedanceRatio.toFixed(1)}×
+                        </td>
+                        <td className="py-2.5 px-2 text-right font-mono tabular-nums text-[#18181b] dark:text-[#f3f1ec]">
+                          {row.jurisdiction.currency}{' '}
+                          {Math.round(row.directCost / 1000).toLocaleString()}k
+                        </td>
+                        <td className="py-2.5 px-2 text-right font-mono tabular-nums text-[#9f1d35] dark:text-[#f87171]">
+                          {row.jurisdiction.currency}{' '}
+                          {Math.round(row.cvar95 / 1000).toLocaleString()}k
+                        </td>
+                        <td className="py-2.5 px-2 text-right font-mono tabular-nums text-[#0f766e] dark:text-[#34d399]">
+                          −{row.savingsPct.toFixed(1)}%
+                        </td>
+                        <td className="py-2.5 pl-2 text-right font-mono tabular-nums text-[#18181b] dark:text-[#f3f1ec]">
+                          {row.arrivalYr.toFixed(1)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           </section>
-        </div>
+        );
+      }
 
-        {/* 4 Core Workspace Pillars */}
+      return (
         <section className="space-y-3">
           <h2 className="text-sm font-semibold text-[#18181b] dark:text-[#f3f1ec]">
             Four Core Scientific Workflows
@@ -623,28 +909,28 @@ export const CommandHomeDashboard: React.FC<CommandHomeDashboardProps> = React.m
                   icon: Scale,
                   kicker: 'Workflow 01 · Model A',
                   title: 'Compliance & ½-LOR Audit',
-                  desc: 'Tobit Control-Function staggered DiD with Oaxaca censoring bias decomposition.',
+                  desc: 'Tobit Control-Function staggered DiD, placebo permutation test & Goodman-Bacon weights.',
                 },
                 {
                   id: 'spde' as ActiveModuleId,
                   icon: MapPin,
                   kicker: 'Workflow 02 · Model B',
-                  title: 'SPDE Plume & Variogram',
-                  desc: 'Exponential vs Gaussian covariance fitting, Equal Earth contours, and PRB design.',
+                  title: 'SPDE Plume, Hydrograph & LTM',
+                  desc: 'Variogram fitting, borehole stratigraphy logs, PRB barriers, and LTM well optimization.',
                 },
                 {
                   id: 'cvar' as ActiveModuleId,
                   icon: TrendingDown,
                   kicker: 'Workflow 03 · Model C & Atlas',
-                  title: 'DRO-CVaR Reuse & EVSI',
-                  desc: 'Wasserstein-robust stockpile dispatch, copula PFAS mixtures, and global portfolio.',
+                  title: 'DRO-CVaR, NPV & Carbon Ledger',
+                  desc: 'Wasserstein stockpile routing, 30-yr Scope 1–3 carbon NPV, EVSI & copula mixtures.',
                 },
                 {
                   id: 'twin' as ActiveModuleId,
                   icon: Compass,
                   kicker: 'Workflow 04 · Models D–E & Lab',
                   title: 'Causal CSM, Twin & Frontier',
-                  desc: 'Shapley-SPR attribution, 50-year MCL ratcheting, conformal bounds, and 3D plume.',
+                  desc: 'Custom DAG editor, 4-species reactive decay chain, Sobol indices & 3D plume.',
                 },
               ] as const
             ).map((card) => {
@@ -679,7 +965,7 @@ export const CommandHomeDashboard: React.FC<CommandHomeDashboardProps> = React.m
           <div className="flex flex-wrap items-center gap-4 text-xs text-[#645f57] dark:text-[#9c968d] pt-1">
             <span className="inline-flex items-center gap-1.5">
               <ShieldCheck className="w-3.5 h-3.5 text-[#0f766e]" />
-              Deterministic cryptographic receipts on every run
+              100% deterministic cryptographic receipts · Offline-capable
             </span>
             <span aria-hidden="true">·</span>
             <span className="inline-flex items-center gap-1.5">
@@ -688,6 +974,295 @@ export const CommandHomeDashboard: React.FC<CommandHomeDashboardProps> = React.m
             </span>
           </div>
         </section>
+      );
+    };
+
+    const visibleSections = layoutConfig.order.filter((id) => !layoutConfig.hidden.includes(id));
+
+    return (
+      <div className="space-y-7">
+        {/* Executive Command Header & Quick-Launch Workflows */}
+        <section className="bg-[#f4f1ea] dark:bg-[#161616] border border-[#cfc8bc] dark:border-[#2a2a2a] rounded-md p-6 sm:p-7 space-y-6">
+          <div className="space-y-4 pb-5 border-b border-[#cfc8bc] dark:border-[#282828]">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="text-xs font-mono text-[#645f57] dark:text-[#9c968d]">
+                Command Overview · {site.code} ({site.country}) · {jurisdiction.frameworkCode} ·{' '}
+                {receipt}
+              </div>
+
+              {/* Customizable Dashboard Layout Controls */}
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <div
+                  role="group"
+                  aria-label="Home Dashboard Layout Preset"
+                  className="inline-flex items-center p-0.5 rounded border border-[#cfc8bc] dark:border-[#303030] bg-[#e8e3dc] dark:bg-[#111]"
+                >
+                  {(['consultant', 'regulator', 'academic'] as LayoutPresetId[]).map((pid) => (
+                    <button
+                      key={pid}
+                      type="button"
+                      onClick={() => applyLayoutPreset(pid)}
+                      className={`px-2 py-0.5 text-[11px] font-medium rounded-xs whitespace-nowrap ${
+                        layoutConfig.preset === pid
+                          ? 'bg-[#18181b] dark:bg-[#f3f1ec] text-white dark:text-[#0f0f0f]'
+                          : 'text-[#524d46] dark:text-[#9c968d] hover:text-[#18181b] dark:hover:text-white'
+                      }`}
+                    >
+                      {LAYOUT_PRESETS[pid].label}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setCustomizeLayout((v) => !v)}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded border whitespace-nowrap ${
+                    customizeLayout
+                      ? 'bg-[#1d4e89] text-white border-[#1d4e89]'
+                      : 'bg-[#faf7f1] dark:bg-[#202020] text-[#524d46] dark:text-[#a8a298] border-[#cfc8bc] dark:border-[#323232] hover:border-[#1d4e89]'
+                  }`}
+                >
+                  <LayoutGrid className="w-3 h-3" />
+                  {customizeLayout ? 'Done Customizing' : 'Customize Layout'}
+                </button>
+              </div>
+            </div>
+
+            {/* Quick-Launch Action Row */}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={onOpenWizard}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#b91c1c] hover:bg-[#991b1b] rounded-md whitespace-nowrap"
+              >
+                <Wand2 className="w-3.5 h-3.5" />
+                Decision Wizard
+              </button>
+              {onOpenHhraMcda && (
+                <button
+                  type="button"
+                  onClick={onOpenHhraMcda}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#faf7f1] dark:bg-[#202020] border border-[#cfc8bc] dark:border-[#323232] hover:border-[#b91c1c] rounded-md whitespace-nowrap"
+                >
+                  <HeartPulse className="w-3.5 h-3.5 text-[#b91c1c] dark:text-[#f87171]" />
+                  HHRA &amp; MCDA
+                </button>
+              )}
+              {onOpenFieldOps && (
+                <button
+                  type="button"
+                  onClick={onOpenFieldOps}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#faf7f1] dark:bg-[#202020] border border-[#cfc8bc] dark:border-[#323232] hover:border-[#0f766e] rounded-md whitespace-nowrap"
+                >
+                  <ClipboardList className="w-3.5 h-3.5 text-[#0f766e] dark:text-[#34d399]" />
+                  CoC Planner
+                </button>
+              )}
+              {onOpenReviewLog && (
+                <button
+                  type="button"
+                  onClick={onOpenReviewLog}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#faf7f1] dark:bg-[#202020] border border-[#cfc8bc] dark:border-[#323232] hover:border-[#0f766e] rounded-md whitespace-nowrap"
+                >
+                  <CheckSquare className="w-3.5 h-3.5 text-[#0f766e] dark:text-[#34d399]" />
+                  Review Log ({approvalSummary.approvedCount}/{approvalSummary.totalModules})
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onOpenLabQa}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#faf7f1] dark:bg-[#202020] border border-[#cfc8bc] dark:border-[#323232] hover:border-[#1d4e89] rounded-md whitespace-nowrap"
+              >
+                <FlaskConical className="w-3.5 h-3.5 text-[#1d4e89] dark:text-[#60a5fa]" />
+                Lab QA/QC
+              </button>
+              <button
+                type="button"
+                onClick={onToggleDiffBar}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#faf7f1] dark:bg-[#202020] border border-[#cfc8bc] dark:border-[#323232] hover:border-[#0f766e] rounded-md whitespace-nowrap"
+              >
+                <GitCompare className="w-3.5 h-3.5 text-[#0f766e] dark:text-[#34d399]" />
+                A/B Diff
+              </button>
+              <button
+                type="button"
+                onClick={onOpenOutputPdf}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#faf7f1] dark:bg-[#202020] border border-[#cfc8bc] dark:border-[#323232] hover:border-[#9a7332] rounded-md whitespace-nowrap"
+              >
+                <FileCheck2 className="w-3.5 h-3.5 text-[#9a7332]" />
+                Audit PDF
+              </button>
+              {onOpenTimeline && (
+                <button
+                  type="button"
+                  onClick={onOpenTimeline}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#faf7f1] dark:bg-[#202020] border border-[#cfc8bc] dark:border-[#323232] hover:border-[#7a1632] rounded-md whitespace-nowrap"
+                >
+                  <History className="w-3.5 h-3.5 text-[#7a1632] dark:text-[#f87171]" />
+                  Timeline
+                </button>
+              )}
+              {onOpenSplitCompare && (
+                <button
+                  type="button"
+                  onClick={onOpenSplitCompare}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#faf7f1] dark:bg-[#202020] border border-[#cfc8bc] dark:border-[#323232] hover:border-[#1d4e89] rounded-md whitespace-nowrap"
+                >
+                  <Columns2 className="w-3.5 h-3.5 text-[#1d4e89] dark:text-[#60a5fa]" />
+                  Compare
+                </button>
+              )}
+              {onOpenExportHub && (
+                <button
+                  type="button"
+                  onClick={onOpenExportHub}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-[#faf7f1] dark:bg-[#202020] border border-[#cfc8bc] dark:border-[#323232] hover:border-[#0f766e] rounded-md whitespace-nowrap"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-[#0f766e] dark:text-[#34d399]" />
+                  Export Hub
+                </button>
+              )}
+            </div>
+
+            {layoutConfig.hidden.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px]">
+                <span className="font-mono text-[#645f57] dark:text-[#9c968d]">Hidden panels:</span>
+                {layoutConfig.hidden.map((hid) => (
+                  <button
+                    key={hid}
+                    type="button"
+                    onClick={() => toggleSectionHidden(hid)}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[#cfc8bc] dark:border-[#333] bg-white dark:bg-[#1c1c1c] text-[#1d4e89] dark:text-[#93c5fd] hover:border-[#1d4e89]"
+                  >
+                    <Eye className="w-3 h-3" />
+                    Show {SECTION_LABELS[hid]}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <h1 className="w-full font-editorial text-2xl sm:text-3xl font-bold text-[#18181b] dark:text-[#f3f1ec] tracking-tight leading-tight">
+                {site.name}
+              </h1>
+              <p className="text-sm text-[#524d46] dark:text-[#a8a298] leading-relaxed max-w-4xl">
+                {brief.verdict}
+              </p>
+            </div>
+          </div>
+
+          {/* 4-Column Primary KPI Strip with Live f(x) Formula & Input Inspector */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-start">
+            <div className="space-y-1.5">
+              <FormulaInspectorCard
+                label="Direct Disposal Cost"
+                value={`${cur} ${Math.round(summary.cvar.currentNode.directCostAud).toLocaleString()}`}
+                sublabel={`−${summary.cvar.savingsPct.toFixed(1)}% vs all-landfill · ${divertedPct.toFixed(0)}% diverted`}
+                formulaExpr="C_dir = c_reuse·V_r + c_enc·V_e + c_lf·V_lf"
+                inputs={[
+                  { symbol: 'V_r', label: 'Beneficial Reuse', value: `${summary.cvar.currentNode.volReuseM3.toFixed(0)} m³` },
+                  { symbol: 'V_e', label: 'Encapsulated Fill', value: `${summary.cvar.currentNode.volEncapM3.toFixed(0)} m³` },
+                  { symbol: 'V_lf', label: 'Hazardous Landfill', value: `${summary.cvar.currentNode.volLandfillM3.toFixed(0)} m³` },
+                  { symbol: 'C_0', label: 'All-Landfill Baseline', value: `${cur} ${Math.round(summary.cvar.naiveLandfillCostAud).toLocaleString()}` },
+                ]}
+                sensitivityDriver="Landfill gate levy & reuse blend ceiling"
+                sourceModel="Model C · DRO-CVaR LP"
+              />
+              <button
+                type="button"
+                onClick={() => onNavigateModule('cvar')}
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-[#0f766e] dark:text-[#34d399] hover:underline px-1"
+              >
+                Open Model C Reuse LP <ArrowRight className="w-3 h-3" />
+              </button>
+            </div>
+
+            <div className="space-y-1.5">
+              <FormulaInspectorCard
+                label="95% Tail CVaR Clawback"
+                value={`${cur} ${Math.round(summary.cvar.currentNode.cvarAud).toLocaleString()}`}
+                sublabel={`Net EVSI +${cur} ${Math.round(summary.evsi.maxNetEvsiAud).toLocaleString()} (+${summary.evsi.optimalExtraSamples} samples)`}
+                valueClassName="text-[#9f1d35] dark:text-[#f87171]"
+                formulaExpr="CVaR_0.95 = inf_η { η + (1−α)⁻¹ E[(L(x,ξ)−η)₊] } + ε‖x‖"
+                inputs={[
+                  { symbol: 'α', label: 'Tail Confidence', value: '95.0%' },
+                  { symbol: 'P_stat', label: 'Statutory Penalty Cap', value: `${cur} ${jurisdiction.statutoryPenaltyK}k` },
+                  { symbol: 'EVSI', label: 'Optimal Infill Net Gain', value: `+${cur} ${Math.round(summary.evsi.maxNetEvsiAud).toLocaleString()}` },
+                  { symbol: 'f_LOR', label: 'Left-Censored Share', value: `${(summary.cvar.censoringRate * 100).toFixed(0)}%` },
+                ]}
+                sensitivityDriver="Wasserstein radius ε & <LOR posterior tail"
+                sourceModel="Model C · Tobit-DRO"
+              />
+              <button
+                type="button"
+                onClick={() => onNavigateModule('cvar')}
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-[#9f1d35] dark:text-[#f87171] hover:underline px-1"
+              >
+                Inspect Frontier &amp; EVSI <ArrowRight className="w-3 h-3" />
+              </button>
+            </div>
+
+            <div className="space-y-1.5">
+              <FormulaInspectorCard
+                label="Causal Notice ATT (Model A)"
+                value={`${postAttVal.toFixed(3)} log`}
+                sublabel={`${(summary.cvar.censoringRate * 100).toFixed(0)}% <LOR · Tobit-CF bias-corrected`}
+                valueClassName="text-[#1d4e89] dark:text-[#60a5fa]"
+                formulaExpr="ATT_CF = E[Y_it(1) − Y_it(0) | D_i=1, v̂_it, Y* > LOR]"
+                inputs={[
+                  { symbol: 'ATT', label: 'Tobit-CF Post-Notice', value: `${postAttVal.toFixed(3)} log` },
+                  { symbol: 'θ*', label: 'Ground-Truth ATT', value: `${site.groundTruth.truePostSmnAtt.toFixed(3)} log` },
+                  { symbol: 'f_LOR', label: 'Censoring Rate', value: `${(summary.cvar.censoringRate * 100).toFixed(0)}%` },
+                  { symbol: 'Inst', label: 'Notice Instrument', value: jurisdiction.frameworkCode },
+                ]}
+                sensitivityDriver="Lab LOR step-change & selection ρ"
+                sourceModel="Model A · Staggered DiD"
+              />
+              <button
+                type="button"
+                onClick={() => onNavigateModule('econometrics')}
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-[#1d4e89] dark:text-[#60a5fa] hover:underline px-1"
+              >
+                Open Model A Event Study <ArrowRight className="w-3 h-3" />
+              </button>
+            </div>
+
+            <div className="space-y-1.5">
+              <FormulaInspectorCard
+                label="50-Yr Receptor Arrival (Model E)"
+                value={
+                  summary.twin.medianArrivalYr && summary.twin.medianArrivalYr > 0
+                    ? `${summary.twin.medianArrivalYr.toFixed(1)} yr`
+                    : '> 50 yr'
+                }
+                sublabel={`GW trigger ${gwTrigger.toFixed(3)} ${site.gwUnit} · ${site.wells.length} bores`}
+                formulaExpr="C(x,t) = ½ C₀·erfc((R·x − v·t) / 2√(D_L·R·t))·e^(−λt)"
+                inputs={[
+                  { symbol: 'v', label: 'Darcy Seepage Velocity', value: `${site.groundTruth.seepageVelocityMYr} m/yr` },
+                  { symbol: 'C_trig', label: 'GW Action Criterion', value: `${gwTrigger.toFixed(3)} ${site.gwUnit}` },
+                  { symbol: 't_0', label: 'Baseline Arrival', value: `${site.groundTruth.medianArrivalYrBaseline} yr` },
+                  { symbol: 'N_w', label: 'Calibrated Bores', value: `${site.wells.length} wells` },
+                ]}
+                sensitivityDriver="Recharge anomaly ΔP & cutoff year"
+                sourceModel="Model E · 50-Yr Twin"
+              />
+              <button
+                type="button"
+                onClick={() => onNavigateModule('twin')}
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-[#9a7332] hover:underline px-1"
+              >
+                Open Model E Digital Twin <ArrowRight className="w-3 h-3" />
+              </button>
+            </div>
+          </div>
+        </section>
+
+        {/* Customizable Ordered Dashboard Sections */}
+        {visibleSections.map((secId, idx) => (
+          <div key={secId}>
+            {renderSectionControls(secId, idx, visibleSections.length)}
+            {renderSectionBody(secId)}
+          </div>
+        ))}
       </div>
     );
   }

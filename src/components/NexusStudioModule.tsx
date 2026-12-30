@@ -387,13 +387,13 @@ export const NexusStudioModule: React.FC<NexusStudioModuleProps> = React.memo(({
   return (
     <div className="space-y-6">
       <section className="rounded-lg border border-[#cfc8bc] dark:border-[#262626] bg-[#f8f5ef] dark:bg-[#141414] p-5">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-          <div>
+        <div className="flex flex-col gap-3.5">
+          <div className="space-y-1">
             <div className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#9a7332] dark:text-[#e5cca3]">
               <Atom className="w-3.5 h-3.5" />
               Telluris Nexus v2.0 · {site.code} ({jurisdiction.shortName})
             </div>
-            <h1 className="text-xl sm:text-2xl font-serif font-semibold text-[#18181b] dark:text-[#f3f1ec] mt-1">
+            <h1 className="w-full text-xl sm:text-2xl font-serif font-semibold text-[#18181b] dark:text-[#f3f1ec]">
               Live Data Connectors, Reactive Transport PDE, Audit Proofs &amp; Settlement War-Room
             </h1>
           </div>

@@ -365,20 +365,13 @@ export const EditorialFigure: React.FC<EditorialFigureProps> = ({
       >
         {/* Editorial Top Header Band */}
         <div className="px-4 sm:px-6 pt-5 pb-3.5">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0 flex-1">
-              <div
-                className="text-[11px] font-bold uppercase tracking-[0.14em]"
-                style={{ color: activePalette.kickerColor }}
-              >
-                {kicker}
-              </div>
-              <h3
-                className="text-lg sm:text-[20px] font-bold text-[#0f172a] leading-snug mt-1"
-                style={{ fontFamily: activeFont.titleFont }}
-              >
-                {title}
-              </h3>
+          {/* Row 1: Antique-gold kicker + right action toolbar */}
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <div
+              className="text-[11px] font-bold uppercase tracking-[0.14em] leading-snug"
+              style={{ color: activePalette.kickerColor }}
+            >
+              {kicker}
             </div>
             <div className="flex flex-wrap items-center gap-1.5 shrink-0">
               {toolbarRight}
@@ -493,6 +486,14 @@ export const EditorialFigure: React.FC<EditorialFigureProps> = ({
               </button>
             </div>
           </div>
+
+          {/* Row 2: Full-width Monograph Title */}
+          <h3
+            className="w-full text-lg sm:text-[21px] font-bold text-[#0f172a] leading-snug mt-2"
+            style={{ fontFamily: activeFont.titleFont }}
+          >
+            {title}
+          </h3>
 
           {/* Crisp Full-Width Hairline Divider */}
           <div

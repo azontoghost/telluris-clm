@@ -234,5 +234,80 @@ service cloud.firestore {
         && isValidId(scenarioId)
         && existing().ownerId == request.auth.uid;
     }
+
+    // Collection: /firm_branding/{userId} (Owner-Only Firm Branding & Watermark Presets)
+    function isValidFirmBranding(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'firmName',
+          'projectRef',
+          'reviewerName',
+          'accreditationId',
+          'brandAccent',
+          'confidentialityLevel',
+          'watermarkEnabled',
+          'customWatermarkText',
+          'watermarkOpacity',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'firmName',
+          'projectRef',
+          'reviewerName',
+          'accreditationId',
+          'brandAccent',
+          'confidentialityLevel',
+          'watermarkEnabled',
+          'customWatermarkText',
+          'watermarkOpacity',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.firmName is string && data.firmName.size() >= 1 && data.firmName.size() <= 120
+        && data.projectRef is string && data.projectRef.size() <= 60
+        && data.reviewerName is string && data.reviewerName.size() <= 100
+        && data.accreditationId is string && data.accreditationId.size() <= 60
+        && data.brandAccent is string && data.brandAccent.matches('^#[0-9a-fA-F]{6}$')
+        && data.confidentialityLevel in ['public', 'internal', 'confidential', 'strictly_confidential']
+        && data.watermarkEnabled is bool
+        && data.customWatermarkText is string && data.customWatermarkText.size() <= 100
+        && data.watermarkOpacity is number && data.watermarkOpacity >= 0.05 && data.watermarkOpacity <= 0.30
+        && data.updatedAt is timestamp;
+    }
+
+    match /firm_branding/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+      allow create, update: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidFirmBranding(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if isVerifiedUser() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // Collection: /site_timelines/{timelineDocId} (Owner-Only Multi-Round Compliance Timelines)
+    function isValidSiteTimeline(data) {
+      return data.keys().hasAll(['ownerId', 'siteId', 'roundCount', 'roundsJson', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'siteId', 'roundCount', 'roundsJson', 'updatedAt'])
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.siteId is string && data.siteId.size() >= 1 && data.siteId.size() <= 40
+        && data.roundCount is int && data.roundCount >= 0 && data.roundCount <= 60
+        && data.roundsJson is string && data.roundsJson.size() <= 50000
+        && data.updatedAt is timestamp;
+    }
+
+    match /site_timelines/{timelineDocId} {
+      allow get: if isSignedIn() && isValidId(timelineDocId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create, update: if isVerifiedUser()
+        && isValidId(timelineDocId)
+        && isValidSiteTimeline(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if isVerifiedUser() && isValidId(timelineDocId) && existing().ownerId == request.auth.uid;
+    }
   }
 }

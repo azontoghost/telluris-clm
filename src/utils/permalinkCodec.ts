@@ -1,12 +1,23 @@
 import type { BenchmarkSiteId, JurisdictionId } from '../data/benchmarks';
 import type { ActiveModuleId, NarrativePresetId } from './reproducibility';
 
+export interface ShareableCallout {
+  title: string;
+  body: string;
+  module?: string;
+}
+
 export interface ShareableScenarioState {
   siteId: BenchmarkSiteId;
   jurisdictionId: JurisdictionId;
   module: ActiveModuleId;
   presetId: NarrativePresetId;
   personaMode: 'research' | 'executive';
+  firmName?: string;
+  projectRef?: string;
+  brandAccent?: string;
+  readOnly?: boolean;
+  callouts?: ShareableCallout[];
 }
 
 export function encodeScenarioPermalink(state: ShareableScenarioState): string {

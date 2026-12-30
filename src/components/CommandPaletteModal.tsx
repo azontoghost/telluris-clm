@@ -6,20 +6,29 @@ import {
   BookOpenCheck,
   Briefcase,
   Calculator,
+  CheckSquare,
+  ClipboardList,
   Cloud,
+  Columns2,
   Command,
   Database,
+  Eye,
   FileCheck2,
+  FileSpreadsheet,
   FlaskConical,
   GitBranch,
   Globe2,
   GraduationCap,
+  HeartPulse,
+  History,
+  Keyboard,
   LayoutDashboard,
   Layers,
   Moon,
   Search,
   ShieldCheck,
   Sun,
+  Tablet,
   Wand2,
   X,
 } from 'lucide-react';
@@ -50,6 +59,17 @@ interface CommandPaletteModalProps {
   onOpenMatrixStudio?: () => void;
   onOpenWizard?: () => void;
   onOpenLabQa?: () => void;
+  onOpenTimeline?: () => void;
+  onOpenSplitCompare?: () => void;
+  onOpenExportHub?: () => void;
+  onOpenShortcuts?: () => void;
+  onOpenHhraMcda?: () => void;
+  onOpenFieldOps?: () => void;
+  onOpenReviewLog?: () => void;
+  isClientBriefing?: boolean;
+  onToggleClientBriefing?: () => void;
+  fieldMode?: boolean;
+  onToggleFieldMode?: () => void;
   onOpenCloudWorkspaces: () => void;
   onOpenQuickCalc: () => void;
   onOpenWalkthrough: () => void;
@@ -75,6 +95,17 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   onOpenMatrixStudio,
   onOpenWizard,
   onOpenLabQa,
+  onOpenTimeline,
+  onOpenSplitCompare,
+  onOpenExportHub,
+  onOpenShortcuts,
+  onOpenHhraMcda,
+  onOpenFieldOps,
+  onOpenReviewLog,
+  isClientBriefing = false,
+  onToggleClientBriefing,
+  fieldMode = false,
+  onToggleFieldMode,
   onOpenCloudWorkspaces,
   onOpenQuickCalc,
   onOpenWalkthrough,
@@ -153,6 +184,42 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     ];
 
     const tools: CommandAction[] = [
+      ...(onOpenHhraMcda
+        ? [
+            {
+              id: 'tool-hhra-mcda',
+              category: 'Risk & Field Ops',
+              label: 'Open HHRA Vapor Intrusion & Remedy Trade-Off Matrix (MCDA)',
+              detail: 'Johnson-Ettinger alpha, HQ/HI/ELCR & 5-technology weighted remediation selector',
+              icon: <HeartPulse className="w-3.5 h-3.5 text-[#b91c1c]" />,
+              run: onOpenHhraMcda,
+            },
+          ]
+        : []),
+      ...(onOpenFieldOps
+        ? [
+            {
+              id: 'tool-field-ops',
+              category: 'Risk & Field Ops',
+              label: 'Open Quarterly Sampling Calendar & Chain-of-Custody (CoC) Planner',
+              detail: 'LTM-optimized bore schedule, bottle/QA counts & printable CoC lab dispatch HTML',
+              icon: <ClipboardList className="w-3.5 h-3.5 text-[#0f766e]" />,
+              run: onOpenFieldOps,
+            },
+          ]
+        : []),
+      ...(onOpenReviewLog
+        ? [
+            {
+              id: 'tool-review-log',
+              category: 'Governance & QA',
+              label: 'Open Module Reviewer Approval Gate & Comment Audit Log',
+              detail: 'Set Draft/Reviewed/Approved status per model & log timestamped auditor notes',
+              icon: <CheckSquare className="w-3.5 h-3.5 text-[#0f766e]" />,
+              run: onOpenReviewLog,
+            },
+          ]
+        : []),
       ...(onOpenWizard
         ? [
             {
@@ -174,6 +241,82 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
               detail: '6-point analytical screening for LOR shifts, ng/L vs ug/L unit traps & duplicate RPDs',
               icon: <FlaskConical className="w-3.5 h-3.5 text-[#0f766e]" />,
               run: onOpenLabQa,
+            },
+          ]
+        : []),
+      ...(onOpenTimeline
+        ? [
+            {
+              id: 'tool-timeline',
+              category: 'Studios & Stress-Tests',
+              label: 'Open Multi-Round Site Investigation Timeline & Audit Trail',
+              detail: 'Log historical monitoring rounds, upload new EDD CSVs, track sign-off status & export audit trail',
+              icon: <History className="w-3.5 h-3.5 text-[#7a1632]" />,
+              run: onOpenTimeline,
+            },
+          ]
+        : []),
+      ...(onOpenExportHub
+        ? [
+            {
+              id: 'tool-export-hub',
+              category: 'Deliverables & Export',
+              label: 'Open Unified Export Hub (Excel .xls, PDF, GeoJSON, Zip)',
+              detail: 'Download 4-sheet financial/carbon Excel workbook, branded PDF, QGIS GeoJSON & Overleaf zip',
+              icon: <FileSpreadsheet className="w-3.5 h-3.5 text-[#0f766e]" />,
+              run: onOpenExportHub,
+            },
+          ]
+        : []),
+      ...(onToggleClientBriefing
+        ? [
+            {
+              id: 'tool-client-briefing',
+              category: 'Deliverables & Export',
+              label: isClientBriefing
+                ? 'Exit Client Read-Only Briefing Mode'
+                : 'Enter Interactive Client Read-Only Briefing Mode',
+              detail: 'Present firm-branded stakeholder view with pinned callout notes & shareable link',
+              icon: <Eye className="w-3.5 h-3.5 text-[#9a6316]" />,
+              run: onToggleClientBriefing,
+            },
+          ]
+        : []),
+      ...(onOpenShortcuts
+        ? [
+            {
+              id: 'tool-shortcuts',
+              category: 'Preferences',
+              label: 'View Keyboard Shortcuts Cheat Sheet (?)',
+              detail: 'See Cmd+K, Undo/Redo, slider, and briefing deck keyboard controls',
+              icon: <Keyboard className="w-3.5 h-3.5 text-[#524d46]" />,
+              run: onOpenShortcuts,
+            },
+          ]
+        : []),
+      ...(onOpenSplitCompare
+        ? [
+            {
+              id: 'tool-split-compare',
+              category: 'Studios & Stress-Tests',
+              label: 'Open Live Split-Screen Site & Jurisdiction Comparison',
+              detail: 'Compare two sites/rule-graphs side-by-side with live delta badges & overlaid frontiers',
+              icon: <Columns2 className="w-3.5 h-3.5 text-[#1d4e89]" />,
+              run: onOpenSplitCompare,
+            },
+          ]
+        : []),
+      ...(onToggleFieldMode
+        ? [
+            {
+              id: 'pref-field-mode',
+              category: 'Preferences',
+              label: fieldMode
+                ? 'Exit Compact Field-Tablet Inspection Mode'
+                : 'Enable Compact Field-Tablet Inspection Mode',
+              detail: 'Larger touch targets, larger slider thumbs & high-contrast tablet layout for site visits',
+              icon: <Tablet className="w-3.5 h-3.5 text-[#0f766e]" />,
+              run: onToggleFieldMode,
             },
           ]
         : []),
@@ -347,6 +490,17 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     onOpenStressLab,
     onOpenCustomData,
     onOpenOutputPublish,
+    onOpenTimeline,
+    onOpenSplitCompare,
+    onOpenExportHub,
+    onOpenShortcuts,
+    onOpenHhraMcda,
+    onOpenFieldOps,
+    onOpenReviewLog,
+    isClientBriefing,
+    onToggleClientBriefing,
+    fieldMode,
+    onToggleFieldMode,
     onOpenCloudWorkspaces,
     onOpenQuickCalc,
     onOpenWalkthrough,

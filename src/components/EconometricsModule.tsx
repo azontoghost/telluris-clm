@@ -5,6 +5,7 @@ import {
   EventStudyPoint,
   runEconometricsModel,
 } from '../models/econometrics';
+import { runEconometricsPlaceboDiagnostics } from '../models/econometricsPlacebo';
 import { MathEquation } from './MathEquation';
 import { EditorialFigure, PUB_COLORS } from './EditorialFigure';
 import { Pin, PinOff, RotateCcw } from 'lucide-react';
@@ -72,6 +73,11 @@ export const EconometricsModule: React.FC<EconometricsModuleProps> = React.memo(
   const result = useMemo(
     () => runEconometricsModel(site, jurisdiction, deferredParams),
     [site, jurisdiction, deferredParams]
+  );
+
+  const placeboDiag = useMemo(
+    () => runEconometricsPlaceboDiagnostics(site, jurisdiction, deferredParams, result),
+    [site, jurisdiction, deferredParams, result]
   );
 
   useEffect(() => {
@@ -849,6 +855,143 @@ export const EconometricsModule: React.FC<EconometricsModuleProps> = React.memo(
                 ))}
               </tbody>
             </table>
+          </div>
+        </section>
+
+        {/* Fisher Permutation Placebo Test, Goodman-Bacon Weights & Pre-Trend Power */}
+        <section className="bg-[#f4f1ea] dark:bg-[#171717] border border-[#cfc8bc] dark:border-[#2a2a2a] rounded-md p-6 space-y-5">
+          <div className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-[#cfc8bc] dark:border-[#2a2a2a]">
+            <div>
+              <h3 className="text-sm font-semibold text-[#18181b] dark:text-[#f3f1ec]">
+                In-Space Placebo Permutation Test, Goodman-Bacon Weights &amp; Pre-Trend Power
+              </h3>
+              <p className="text-xs text-[#645f57] dark:text-[#9c968d] mt-0.5">
+                Deterministic {placeboDiag.totalPermutations}-draw Fisher randomization inference, staggered 2×2 cohort decomposition, and Roth (2022) 80% pre-trend MDE
+              </p>
+            </div>
+            <span className="text-[11px] font-mono text-[#0f766e] dark:text-[#34d399]">
+              p = {placeboDiag.placeboPValue.toFixed(3)} · RMSPE {placeboDiag.rmspeRatio.toFixed(2)}×
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="p-3 rounded border border-[#d6d0c4] dark:border-[#2b2b2b] bg-[#faf8f4] dark:bg-[#1c1c1c]">
+              <div className="text-[11px] text-[#645f57] dark:text-[#9c968d]">Fisher Randomization p-Value</div>
+              <div
+                className={`text-lg font-mono font-bold tabular-nums mt-0.5 ${
+                  placeboDiag.placeboPValue <= 0.05
+                    ? 'text-[#0f766e] dark:text-[#34d399]'
+                    : 'text-[#b07d2b] dark:text-[#fbbf24]'
+                }`}
+              >
+                {placeboDiag.placeboPValue.toFixed(3)}
+              </div>
+              <div className="text-[11px] text-[#645f57] dark:text-[#9c968d]">
+                Rank {placeboDiag.rmspeRank} of {placeboDiag.totalPermutations + 1} synthetic placebos
+              </div>
+            </div>
+            <div className="p-3 rounded border border-[#d6d0c4] dark:border-[#2b2b2b] bg-[#faf8f4] dark:bg-[#1c1c1c]">
+              <div className="text-[11px] text-[#645f57] dark:text-[#9c968d]">Post / Pre-Notice RMSPE Ratio</div>
+              <div className="text-lg font-mono font-bold tabular-nums text-[#1d4e89] dark:text-[#93c5fd] mt-0.5">
+                {placeboDiag.rmspeRatio.toFixed(2)}×
+              </div>
+              <div className="text-[11px] text-[#645f57] dark:text-[#9c968d]">
+                Abadie et al. synthetic-control ratio
+              </div>
+            </div>
+            <div className="p-3 rounded border border-[#d6d0c4] dark:border-[#2b2b2b] bg-[#faf8f4] dark:bg-[#1c1c1c]">
+              <div className="text-[11px] text-[#645f57] dark:text-[#9c968d]">Roth (2022) Pre-Trend 80% MDE</div>
+              <div className="text-lg font-mono font-bold tabular-nums text-[#18181b] dark:text-[#f3f1ec] mt-0.5">
+                ±{placeboDiag.preTrendMde80.toFixed(3)} log
+              </div>
+              <div className="text-[11px] text-[#645f57] dark:text-[#9c968d]">
+                Max |pre-ATT| = {placeboDiag.preTrendMaxAbs.toFixed(3)} ({placeboDiag.preTrendPass ? 'Pass' : 'Warn'})
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            {/* Placebo Permutation Histogram SVG */}
+            <div className="p-4 rounded border border-[#d6d0c4] dark:border-[#2b2b2b] bg-white dark:bg-[#18181b] space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-[#18181b] dark:text-[#f3f1ec]">
+                  Placebo Permutation Distribution ({placeboDiag.totalPermutations} Draws)
+                </span>
+                <span className="font-mono text-[11px] text-[#9f1d35] dark:text-[#f87171]">
+                  Actual ATT = {placeboDiag.actualAtt.toFixed(3)}
+                </span>
+              </div>
+              <svg viewBox="0 0 420 150" className="w-full h-auto block">
+                <line x1={32} x2={404} y1={122} y2={122} stroke="#cbd5e1" strokeWidth={1} />
+                {(() => {
+                  const maxCnt = Math.max(1, ...placeboDiag.histogramBins.map((b) => b.count));
+                  const barW = 356 / placeboDiag.histogramBins.length;
+                  return placeboDiag.histogramBins.map((bin, idx) => {
+                    const x = 36 + idx * barW;
+                    const h = (bin.count / maxCnt) * 94;
+                    return (
+                      <g key={idx}>
+                        <rect
+                          x={x + 2}
+                          y={122 - h}
+                          width={Math.max(4, barW - 4)}
+                          height={Math.max(2, h)}
+                          fill={bin.isActualBin ? PUB_COLORS.claret : 'rgba(29, 78, 137, 0.38)'}
+                          stroke={bin.isActualBin ? PUB_COLORS.claret : PUB_COLORS.prussian}
+                          strokeWidth={0.8}
+                        />
+                        {idx % 2 === 0 && (
+                          <text
+                            x={x + barW / 2}
+                            y={137}
+                            textAnchor="middle"
+                            fontSize={8.5}
+                            fontFamily="IBM Plex Mono, monospace"
+                            fill="#64748b"
+                          >
+                            {bin.attMid.toFixed(2)}
+                          </text>
+                        )}
+                      </g>
+                    );
+                  });
+                })()}
+              </svg>
+            </div>
+
+            {/* Goodman-Bacon 2x2 Decomposition */}
+            <div className="p-4 rounded border border-[#d6d0c4] dark:border-[#2b2b2b] bg-white dark:bg-[#18181b] space-y-3">
+              <div className="text-xs font-semibold text-[#18181b] dark:text-[#f3f1ec]">
+                Goodman-Bacon (2021) Staggered 2×2 Weight Decomposition
+              </div>
+              <div className="space-y-3">
+                {placeboDiag.baconDecomposition.map((comp) => (
+                  <div key={comp.pairLabel} className="space-y-1">
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="text-[#27272a] dark:text-[#d4d0c8] font-medium truncate">
+                        {comp.pairLabel}
+                      </span>
+                      <span className="font-mono tabular-nums shrink-0 text-[#524d46] dark:text-[#a8a298]">
+                        {comp.weightPct}% wt · ATT {comp.pairAtt.toFixed(3)}
+                      </span>
+                    </div>
+                    <div className="w-full h-2 bg-[#ebe6dc] dark:bg-[#262626] rounded-xs overflow-hidden">
+                      <div
+                        className="h-full"
+                        style={{
+                          width: `${comp.weightPct}%`,
+                          backgroundColor:
+                            comp.biasDirection === 'contaminated' ? PUB_COLORS.claret : PUB_COLORS.teal,
+                        }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <p className="text-[11px] text-[#645f57] dark:text-[#9c968d] leading-relaxed">
+                Telluris Tobit-CF excludes the forbidden late-vs-already-noticed comparison weight above, eliminating negative-weight contamination present in standard TWFE.
+              </p>
+            </div>
           </div>
         </section>
       </div>

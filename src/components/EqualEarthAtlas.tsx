@@ -425,24 +425,13 @@ export const EqualEarthAtlas: React.FC<EqualEarthAtlasProps> = React.memo(({
   return (
     <div className="space-y-6">
       {/* Header Banner */}
-      <div className="bg-[#f8f5ef] dark:bg-[#161616] border border-[#cfc8bc] dark:border-[#262626] rounded p-5">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="max-w-3xl">
-            <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-[#9a7332] dark:text-[#d4a853] mb-1">
-              <Globe2 className="w-3.5 h-3.5" />
-              <span>Global Contaminated Land Benchmark Atlas · Natural Earth 110m Vector Data</span>
-            </div>
-            <h2 className="text-lg font-serif font-semibold text-[#18181b] dark:text-[#f3f1ec]">
-              9 Global Benchmark Sites Across 6 Continents &amp; 7 Regulatory Rule Graphs
-            </h2>
-            <p className="text-sm text-[#524d46] dark:text-[#a8a29e] mt-1">
-              Click any highlighted jurisdiction on the Natural Earth vector map to hot-swap statutory
-              thresholds and anti-dilution constraints, or click any plotted global site pin
-              (<span className="font-mono">BM-01</span>–<span className="font-mono">BM-09</span>) to
-              launch Models A–E on that region’s hydrogeological dataset.
-            </p>
+      <div className="bg-[#f8f5ef] dark:bg-[#161616] border border-[#cfc8bc] dark:border-[#262626] rounded p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-[#9a7332] dark:text-[#d4a853]">
+            <Globe2 className="w-3.5 h-3.5 shrink-0" />
+            <span>Global Contaminated Land Benchmark Atlas · Natural Earth 110m Vector Data</span>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             {/* Projection Switcher */}
             <div
               role="group"
@@ -495,6 +484,18 @@ export const EqualEarthAtlas: React.FC<EqualEarthAtlasProps> = React.memo(({
               Export Global CSV
             </button>
           </div>
+        </div>
+
+        <div className="space-y-1">
+          <h2 className="w-full text-lg sm:text-xl font-serif font-semibold text-[#18181b] dark:text-[#f3f1ec]">
+            9 Global Benchmark Sites Across 6 Continents &amp; 7 Regulatory Rule Graphs
+          </h2>
+          <p className="text-sm text-[#524d46] dark:text-[#a8a29e] max-w-4xl">
+            Click any highlighted jurisdiction on the Natural Earth vector map to hot-swap statutory
+            thresholds and anti-dilution constraints, or click any plotted global site pin
+            (<span className="font-mono">BM-01</span>–<span className="font-mono">BM-09</span>) to
+            launch Models A–E on that region’s hydrogeological dataset.
+          </p>
         </div>
       </div>
 

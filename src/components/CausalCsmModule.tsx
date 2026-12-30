@@ -3,7 +3,7 @@ import { BenchmarkSite, RegulatoryRuleGraph } from '../data/benchmarks';
 import { CsmEventState, CsmNode, runCausalCsm } from '../models/causalCsm';
 import { MathEquation } from './MathEquation';
 import { EditorialFigure, PUB_COLORS } from './EditorialFigure';
-import { RotateCcw } from 'lucide-react';
+import { Plus, RotateCcw, Trash2 } from 'lucide-react';
 
 interface CausalCsmModuleProps {
   site: BenchmarkSite;
@@ -37,6 +37,27 @@ export const CausalCsmModule: React.FC<CausalCsmModuleProps> = React.memo(({
 }) => {
   const [events, setEvents] = useState<CsmEventState>(DEFAULT_EVENTS);
   const [selectedNodeId, setSelectedNodeId] = useState<string>('P2');
+  const [customDagNodes, setCustomDagNodes] = useState<
+    { id: string; label: string; kind: 'source' | 'pathway' | 'control'; prob: number; active: boolean }[]
+  >([
+    {
+      id: 'C1',
+      label: 'Legacy Stormwater Culvert Preferential Flow',
+      kind: 'pathway',
+      prob: 0.45,
+      active: false,
+    },
+    {
+      id: 'C2',
+      label: 'Sub-Slab Vapor Mitigation Membrane (SSDS)',
+      kind: 'control',
+      prob: 0.85,
+      active: false,
+    },
+  ]);
+  const [newNodeLabel, setNewNodeLabel] = useState('');
+  const [newNodeKind, setNewNodeKind] = useState<'source' | 'pathway' | 'control'>('pathway');
+  const [newNodeProb, setNewNodeProb] = useState(0.55);
 
   useEffect(() => {
     if (presetRevision > 0 && presetOverrides) {
@@ -52,6 +73,19 @@ export const CausalCsmModule: React.FC<CausalCsmModuleProps> = React.memo(({
     () => runCausalCsm(site, jurisdiction, events),
     [site, jurisdiction, events]
   );
+
+  const customDagImpact = useMemo(() => {
+    let deltaPts = 0;
+    for (const node of customDagNodes) {
+      if (!node.active) continue;
+      if (node.kind === 'source') deltaPts += node.prob * 14;
+      else if (node.kind === 'pathway') deltaPts += node.prob * 11;
+      else deltaPts -= node.prob * 16; // institutional/engineering control mitigates receptor risk
+    }
+    const baseRiskPct = result.compositeReceptorRisk * 100;
+    const adjustedRiskPct = Math.max(1, Math.min(99, baseRiskPct + deltaPts));
+    return { baseRiskPct, adjustedRiskPct, deltaPts };
+  }, [customDagNodes, result.compositeReceptorRisk]);
 
   const W = 780;
   const H = 370;
@@ -607,6 +641,156 @@ export const CausalCsmModule: React.FC<CausalCsmModuleProps> = React.memo(({
             )}
           </section>
         </div>
+
+        {/* Interactive Custom Causal DAG Node & Control Editor */}
+        <section className="bg-[#f4f1ea] dark:bg-[#171717] border border-[#cfc8bc] dark:border-[#2a2a2a] rounded-md p-6 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-[#cfc8bc] dark:border-[#2a2a2a]">
+            <div>
+              <h3 className="text-sm font-semibold text-[#18181b] dark:text-[#f3f1ec]">
+                Interactive Custom Site Causal DAG Editor
+              </h3>
+              <p className="text-xs text-[#645f57] dark:text-[#9c968d] mt-0.5">
+                Inject custom site-specific Sources, Preferential Pathways, or Engineering Controls to test live marginal shifts on Composite Receptor Risk
+              </p>
+            </div>
+            <div className="text-right font-mono text-xs tabular-nums">
+              <div className="text-[#645f57] dark:text-[#9c968d]">
+                Adjusted Receptor Risk:{' '}
+                <strong
+                  className={
+                    customDagImpact.deltaPts > 0.5
+                      ? 'text-[#9f1d35] dark:text-[#f87171]'
+                      : customDagImpact.deltaPts < -0.5
+                      ? 'text-[#0f766e] dark:text-[#34d399]'
+                      : 'text-[#18181b] dark:text-[#f3f1ec]'
+                  }
+                >
+                  {customDagImpact.adjustedRiskPct.toFixed(1)}%
+                </strong>
+              </div>
+              <div className="text-[11px] text-[#645f57] dark:text-[#9c968d]">
+                Baseline {customDagImpact.baseRiskPct.toFixed(1)}% (Δ{' '}
+                {customDagImpact.deltaPts >= 0 ? '+' : ''}
+                {customDagImpact.deltaPts.toFixed(1)} pts)
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center text-xs">
+            <input
+              type="text"
+              value={newNodeLabel}
+              onChange={(e) => setNewNodeLabel(e.target.value)}
+              placeholder="Add site node (e.g., Fractured Basalt Seam or PRB Trench)"
+              className="md:col-span-5 px-2.5 py-1.5 rounded border border-[#cfc8bc] dark:border-[#333] bg-white dark:bg-[#141414] text-[#18181b] dark:text-[#f3f1ec]"
+            />
+            <select
+              value={newNodeKind}
+              onChange={(e) => setNewNodeKind(e.target.value as 'source' | 'pathway' | 'control')}
+              aria-label="Custom DAG node type"
+              className="md:col-span-3 px-2.5 py-1.5 rounded border border-[#cfc8bc] dark:border-[#333] bg-white dark:bg-[#141414] text-[#18181b] dark:text-[#f3f1ec]"
+            >
+              <option value="source">Source Node (+Risk)</option>
+              <option value="pathway">Pathway Node (+Risk)</option>
+              <option value="control">Engineering Control (−Risk)</option>
+            </select>
+            <div className="md:col-span-2 flex items-center gap-1.5">
+              <input
+                type="range"
+                min={0.1}
+                max={0.95}
+                step={0.05}
+                value={newNodeProb}
+                onChange={(e) => setNewNodeProb(parseFloat(e.target.value))}
+                className="sci-slider"
+              />
+              <span className="font-mono text-[11px] tabular-nums shrink-0">
+                {Math.round(newNodeProb * 100)}%
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                if (!newNodeLabel.trim()) return;
+                setCustomDagNodes((prev) => [
+                  ...prev,
+                  {
+                    id: `C${prev.length + 1}`,
+                    label: newNodeLabel.trim(),
+                    kind: newNodeKind,
+                    prob: newNodeProb,
+                    active: true,
+                  },
+                ]);
+                setNewNodeLabel('');
+              }}
+              className="md:col-span-2 inline-flex items-center justify-center gap-1 px-3 py-1.5 font-semibold rounded bg-[#18181b] dark:bg-[#f3f1ec] text-white dark:text-[#111] hover:opacity-90"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Add Node
+            </button>
+          </div>
+
+          <div className="divide-y divide-[#e2dcd2] dark:divide-[#262626] border border-[#d6d0c4] dark:border-[#2a2a2a] rounded bg-white dark:bg-[#18181b]">
+            {customDagNodes.map((node) => (
+              <div
+                key={node.id}
+                className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs"
+              >
+                <label className="flex items-center gap-2.5 cursor-pointer min-w-0 flex-1">
+                  <input
+                    type="checkbox"
+                    checked={node.active}
+                    onChange={(e) =>
+                      setCustomDagNodes((prev) =>
+                        prev.map((n) => (n.id === node.id ? { ...n, active: e.target.checked } : n))
+                      )
+                    }
+                    className="accent-[#9f1d35] h-4 w-4 shrink-0"
+                  />
+                  <span className="font-mono text-[11px] text-[#645f57] dark:text-[#9c968d] shrink-0">
+                    [{node.kind.toUpperCase()}]
+                  </span>
+                  <span className="font-medium text-[#18181b] dark:text-[#f3f1ec] truncate">
+                    {node.label}
+                  </span>
+                </label>
+                <div className="flex items-center gap-3 shrink-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[11px] text-[#645f57] dark:text-[#9c968d]">P/Eff</span>
+                    <input
+                      type="range"
+                      min={0.1}
+                      max={0.95}
+                      step={0.05}
+                      value={node.prob}
+                      onChange={(e) => {
+                        const v = parseFloat(e.target.value);
+                        setCustomDagNodes((prev) =>
+                          prev.map((n) => (n.id === node.id ? { ...n, prob: v } : n))
+                        );
+                      }}
+                      className="w-20 sci-slider"
+                    />
+                    <span className="font-mono text-[11px] tabular-nums w-8 text-right">
+                      {Math.round(node.prob * 100)}%
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCustomDagNodes((prev) => prev.filter((n) => n.id !== node.id))
+                    }
+                    className="p-1 text-[#716b63] hover:text-[#b91c1c]"
+                    aria-label={`Remove ${node.label}`}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
       </div>
     </div>
   );

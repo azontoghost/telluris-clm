@@ -1,17 +1,38 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import katex from 'katex';
 import type { BenchmarkSite, RegulatoryRuleGraph } from '../data/benchmarks';
 import type { CvarOptimizationResult } from '../models/cvarReuse';
 import type { EvsiAnalysisResult } from '../models/advancedDecisionScience';
 import type { CrossModelCascadeState } from '../models/cascadeEngine';
 import type { ActiveModuleId, NarrativePresetId } from '../utils/reproducibility';
+import { loadFirmBranding, saveFirmBranding } from '../utils/brandingStore';
+import {
+  getSiteApprovalSummary,
+  loadSiteReviewRecord,
+  REVIEWABLE_MODULES,
+} from '../utils/moduleReviewStore';
+import {
+  computeLifecycleCarbonLedger,
+  downloadConsultingExcelWorkbook,
+} from '../utils/financialCarbonLedger';
+import { downloadStatutoryAuditPdf } from '../utils/auditPdfGenerator';
+import {
+  auth,
+  isFirebaseConfigured,
+  loadFirmBrandingFromCloud,
+  saveFirmBrandingToCloud,
+} from '../lib/firebase';
 import {
   ArrowRight,
   BookOpen,
+  Building2,
   Check,
+  CheckSquare,
+  Cloud,
   Download,
   Eye,
   FileCheck2,
+  FileSpreadsheet,
   Link2,
   Presentation,
   Printer,
@@ -412,12 +433,145 @@ export const OutputPublishModal: React.FC<OutputPublishModalProps> = ({
   const [copiedReadOnly, setCopiedReadOnly] = useState(false);
   const [downloadedDeck, setDownloadedDeck] = useState(false);
 
-  // Export Classification & Custom Watermark Controls
-  const [confidentialityLevel, setConfidentialityLevel] =
-    useState<ConfidentialityLevel>('confidential');
-  const [watermarkEnabled, setWatermarkEnabled] = useState<boolean>(true);
-  const [customWatermarkText, setCustomWatermarkText] = useState<string>('');
-  const [watermarkOpacity, setWatermarkOpacity] = useState<number>(0.11);
+  // Hydrate Export Classification, Watermark & Firm Branding from localStorage
+  const initialBranding = useMemo(() => loadFirmBranding(site.code), [site.code]);
+  const [confidentialityLevel, setConfidentialityLevel] = useState<ConfidentialityLevel>(
+    initialBranding.confidentialityLevel
+  );
+  const [watermarkEnabled, setWatermarkEnabled] = useState<boolean>(initialBranding.watermarkEnabled);
+  const [customWatermarkText, setCustomWatermarkText] = useState<string>(
+    initialBranding.customWatermarkText
+  );
+  const [watermarkOpacity, setWatermarkOpacity] = useState<number>(initialBranding.watermarkOpacity);
+
+  const [firmName, setFirmName] = useState<string>(initialBranding.firmName);
+  const [projectRef, setProjectRef] = useState<string>(initialBranding.projectRef);
+  const [reviewerName, setReviewerName] = useState<string>(initialBranding.reviewerName);
+  const [accreditationId, setAccreditationId] = useState<string>(initialBranding.accreditationId);
+  const [brandAccent, setBrandAccent] = useState<string>(initialBranding.brandAccent);
+  const [downloadedAuditHtml, setDownloadedAuditHtml] = useState<boolean>(false);
+  const [downloadedExcel, setDownloadedExcel] = useState<boolean>(false);
+  const [downloadedPdf, setDownloadedPdf] = useState<boolean>(false);
+  const [cloudBrandingStatus, setCloudBrandingStatus] = useState<string | null>(null);
+  const [signOffChecks, setSignOffChecks] = useState<Record<string, boolean>>({
+    tobit_censored: true,
+    mass_conservation: true,
+    anti_dilution: true,
+    spde_contours: false,
+    stewardship_horizon: false,
+    receipt_archived: false,
+  });
+
+  // Auto-persist firm branding to localStorage whenever edited
+  useEffect(() => {
+    saveFirmBranding({
+      firmName,
+      projectRef,
+      reviewerName,
+      accreditationId,
+      brandAccent,
+      confidentialityLevel,
+      watermarkEnabled,
+      customWatermarkText,
+      watermarkOpacity,
+    });
+  }, [
+    firmName,
+    projectRef,
+    reviewerName,
+    accreditationId,
+    brandAccent,
+    confidentialityLevel,
+    watermarkEnabled,
+    customWatermarkText,
+    watermarkOpacity,
+  ]);
+
+  // Pull cloud branding preset once on modal open if signed in
+  useEffect(() => {
+    if (!open || !isFirebaseConfigured || !auth?.currentUser) return;
+    let active = true;
+    loadFirmBrandingFromCloud()
+      .then((cloud) => {
+        if (!active || !cloud) return;
+        setFirmName(cloud.firmName);
+        if (cloud.projectRef) setProjectRef(cloud.projectRef);
+        setReviewerName(cloud.reviewerName);
+        setAccreditationId(cloud.accreditationId);
+        setBrandAccent(cloud.brandAccent);
+        setConfidentialityLevel(cloud.confidentialityLevel);
+        setWatermarkEnabled(cloud.watermarkEnabled);
+        setCustomWatermarkText(cloud.customWatermarkText);
+        setWatermarkOpacity(cloud.watermarkOpacity);
+      })
+      .catch(() => {
+        // Keep local branding silently
+      });
+    return () => {
+      active = false;
+    };
+  }, [open]);
+
+  const handleSyncBrandingToCloud = async () => {
+    if (!isFirebaseConfigured || !auth?.currentUser) {
+      setCloudBrandingStatus('Saved locally');
+      window.setTimeout(() => setCloudBrandingStatus(null), 1800);
+      return;
+    }
+    try {
+      const ok = await saveFirmBrandingToCloud({
+        firmName,
+        projectRef,
+        reviewerName,
+        accreditationId,
+        brandAccent,
+        confidentialityLevel,
+        watermarkEnabled,
+        customWatermarkText,
+        watermarkOpacity,
+      });
+      setCloudBrandingStatus(ok ? 'Synced to Cloud' : 'Verify email for cloud');
+      window.setTimeout(() => setCloudBrandingStatus(null), 2200);
+    } catch {
+      setCloudBrandingStatus('Saved locally');
+      window.setTimeout(() => setCloudBrandingStatus(null), 2200);
+    }
+  };
+
+  const SIGN_OFF_ITEMS: { id: string; label: string; ref: string }[] = [
+    {
+      id: 'tobit_censored',
+      label: 'Left-censored (<LOR) Tobit MLE likelihood verified (no naïve ½-LOR substitution)',
+      ref: 'Model A / D',
+    },
+    {
+      id: 'mass_conservation',
+      label: 'Chain-of-custody soil mass conservation verified across all pathways (Δ = 0.0000 m³)',
+      ref: 'Model D',
+    },
+    {
+      id: 'anti_dilution',
+      label: 'Anti-dilution blending ceiling and L3 beneficial reuse exclusion enforced',
+      ref: jurisdiction.frameworkCode,
+    },
+    {
+      id: 'spde_contours',
+      label: 'Spatial SPDE variogram covariance fit and receptor exceedance contours audited',
+      ref: 'Model B',
+    },
+    {
+      id: 'stewardship_horizon',
+      label: '50-year post-closure breakthrough and institutional control decay stress-tested',
+      ref: 'Model E',
+    },
+    {
+      id: 'receipt_archived',
+      label: 'Cryptographic reproducibility receipt logged for statutory regulator inspection',
+      ref: receipt,
+    },
+  ];
+
+  const verifiedCount = SIGN_OFF_ITEMS.filter((i) => signOffChecks[i.id]).length;
 
   const confMeta = CONFIDENTIALITY_CONFIG[confidentialityLevel];
   const effectiveWatermarkText = customWatermarkText.trim() || confMeta.defaultWatermark;
@@ -443,7 +597,205 @@ export const OutputPublishModal: React.FC<OutputPublishModalProps> = ({
   const todayStr = new Date().toISOString().slice(0, 10);
 
   const handlePrintAuditPdf = () => {
-    window.print();
+    downloadStatutoryAuditPdf({
+      site,
+      jurisdiction,
+      receipt,
+      firmName,
+      projectRef,
+      reviewerName,
+      accreditationId,
+      brandAccent,
+      confidentialityLevel,
+      confidentialityBanner: confMeta.bannerText,
+      confidentialityAccentHex: confMeta.accentHex,
+      watermarkEnabled,
+      watermarkText: effectiveWatermarkText,
+      cascadeState,
+      cascadeLinks,
+      cvar,
+      evsi,
+      metrics,
+      signOffItems: SIGN_OFF_ITEMS.map((item) => ({
+        ...item,
+        checked: Boolean(signOffChecks[item.id]),
+      })),
+    });
+    setDownloadedPdf(true);
+    window.setTimeout(() => setDownloadedPdf(false), 2200);
+  };
+
+  const handleDownloadBrandedAuditHtml = () => {
+    const checklistRows = SIGN_OFF_ITEMS.map(
+      (item) =>
+        `<tr><td style="padding:7px 10px;border-bottom:1px solid #e2dcd2;font-family:monospace;font-weight:700;color:${
+          signOffChecks[item.id] ? '#0f766e' : '#9f1d35'
+        }">${signOffChecks[item.id] ? '[VERIFIED]' : '[PENDING]'}</td><td style="padding:7px 10px;border-bottom:1px solid #e2dcd2">${escapeHtml(
+          item.label
+        )}</td><td style="padding:7px 10px;border-bottom:1px solid #e2dcd2;font-family:monospace;font-size:11px;color:#57534e">${escapeHtml(
+          item.ref
+        )}</td></tr>`
+    ).join('');
+
+    const watermarkBlock = watermarkEnabled
+      ? `<div style="position:fixed;inset:0;pointer-events:none;display:flex;flex-direction:column;align-items:center;justify-content:space-around;z-index:0;overflow:hidden">${[
+          0, 1, 2,
+        ]
+          .map(
+            () =>
+              `<div style="font-family:monospace;font-weight:800;font-size:34px;letter-spacing:0.18em;transform:rotate(-26deg);white-space:nowrap;color:${confMeta.accentHex};opacity:${watermarkOpacity}">${escapeHtml(
+                effectiveWatermarkText
+              )}</div>`
+          )
+          .join('')}</div>`
+      : '';
+
+    const html = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>${escapeHtml(firmName)} — Statutory Audit Report (${escapeHtml(site.code)})</title>
+<style>
+  body { font-family: Georgia, "Times New Roman", serif; color: #18181b; background: #faf8f4; margin: 0; padding: 32px; }
+  .sheet { position: relative; max-width: 860px; margin: 0 auto; background: #fff; border: 1px solid #d6d0c4; border-top: 6px solid ${brandAccent}; padding: 36px 40px; box-shadow: 0 8px 30px rgba(0,0,0,0.06); }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .banner { padding: 7px 12px; font-size: 10px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; border: 1px solid ${confMeta.borderHex}; background: ${confMeta.bgHex}; color: ${confMeta.accentHex}; display: flex; justify-content: space-between; margin-bottom: 18px; }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 20px 0; }
+  .kpi { border: 1px solid #d6d0c4; background: #faf8f4; padding: 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
+  th { text-align: left; font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; border-bottom: 2px solid #18181b; padding: 8px; color: #57534e; }
+  @media print { body { background: #fff; padding: 0; } .sheet { box-shadow: none; border: none; border-top: 6px solid ${brandAccent}; } }
+</style>
+</head>
+<body>
+${watermarkBlock}
+<main class="sheet">
+  ${
+    confidentialityLevel !== 'public'
+      ? `<div class="banner mono"><span>${escapeHtml(confMeta.bannerText)}</span><span>${escapeHtml(
+          projectRef
+        )} · ${todayStr}</span></div>`
+      : ''
+  }
+  <header style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding-bottom:18px;border-bottom:2px solid #18181b">
+    <div>
+      <div class="mono" style="font-size:11px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:${brandAccent}">${escapeHtml(
+        firmName
+      )}</div>
+      <h1 style="margin:6px 0 4px;font-size:24px">${escapeHtml(site.code)}: ${escapeHtml(site.name)}</h1>
+      <div style="font-size:12px;color:#57534e">${escapeHtml(site.country)} · ${escapeHtml(
+        site.analyte
+      )} (${escapeHtml(site.gwUnit)}) · Project Ref: <span class="mono">${escapeHtml(
+        projectRef
+      )}</span></div>
+    </div>
+    <div class="mono" style="text-align:right;font-size:11px;line-height:1.6">
+      <div><strong>${escapeHtml(jurisdiction.frameworkCode)}</strong></div>
+      <div>${escapeHtml(jurisdiction.name)}</div>
+      <div>Receipt: ${escapeHtml(receipt)}</div>
+      <div>Date: ${todayStr}</div>
+    </div>
+  </header>
+
+  <section class="kpis">
+    <div class="kpi"><div class="mono" style="font-size:10px;color:#645f57">DIRECT COST</div><div class="mono" style="font-size:18px;font-weight:700;margin-top:4px">${escapeHtml(
+      jurisdiction.currency
+    )} ${Math.round(metrics.directCost).toLocaleString()}</div><div style="font-size:11px;color:#0f766e">${metrics.savingsPct.toFixed(
+      1
+    )}% vs landfill</div></div>
+    <div class="kpi"><div class="mono" style="font-size:10px;color:#645f57">95% TAIL CVaR</div><div class="mono" style="font-size:18px;font-weight:700;color:${brandAccent};margin-top:4px">${escapeHtml(
+      jurisdiction.currency
+    )} ${Math.round(metrics.cvar95).toLocaleString()}</div><div style="font-size:11px;color:#645f57">Tobit-DRO bound</div></div>
+    <div class="kpi"><div class="mono" style="font-size:10px;color:#645f57">MODEL A ATT</div><div class="mono" style="font-size:18px;font-weight:700;color:#1d4e89;margin-top:4px">${metrics.postAtt.toFixed(
+      3
+    )} log</div><div style="font-size:11px;color:#645f57">Bias-corrected</div></div>
+    <div class="kpi"><div class="mono" style="font-size:10px;color:#645f57">50-YR ARRIVAL</div><div class="mono" style="font-size:18px;font-weight:700;margin-top:4px">${
+      metrics.medianArrivalYr > 0 ? `${metrics.medianArrivalYr.toFixed(1)} yr` : '&gt; 50 yr'
+    }</div><div style="font-size:11px;color:#645f57">Net EVSI: ${Math.round(
+      evsi.maxNetEvsiAud
+    ).toLocaleString()}</div></div>
+  </section>
+
+  <h2 style="font-size:16px;margin-top:24px">1. Chain-of-Custody Soil Mass-Balance (Δ = ${massBalanceResidual.toFixed(
+      4
+    )} m³)</h2>
+  <table>
+    <thead><tr><th>Pathway</th><th style="text-align:right">Volume (m³)</th><th style="text-align:right">Share (%)</th><th>Condition</th></tr></thead>
+    <tbody>
+      <tr><td style="padding:7px 8px;border-bottom:1px solid #e2dcd2">Beneficial Reuse</td><td class="mono" style="padding:7px 8px;text-align:right;border-bottom:1px solid #e2dcd2">${cvar.currentNode.volReuseM3.toFixed(
+        1
+      )}</td><td class="mono" style="padding:7px 8px;text-align:right;border-bottom:1px solid #e2dcd2">${
+      totalVol > 0 ? ((cvar.currentNode.volReuseM3 / totalVol) * 100).toFixed(1) : '0.0'
+    }%</td><td style="padding:7px 8px;border-bottom:1px solid #e2dcd2">Blend ceiling ≤ 5.0 ${escapeHtml(
+      site.cvarUnit
+    )}</td></tr>
+      <tr><td style="padding:7px 8px;border-bottom:1px solid #e2dcd2">Encapsulated Fill</td><td class="mono" style="padding:7px 8px;text-align:right;border-bottom:1px solid #e2dcd2">${cvar.currentNode.volEncapM3.toFixed(
+        1
+      )}</td><td class="mono" style="padding:7px 8px;text-align:right;border-bottom:1px solid #e2dcd2">${
+      totalVol > 0 ? ((cvar.currentNode.volEncapM3 / totalVol) * 100).toFixed(1) : '0.0'
+    }%</td><td style="padding:7px 8px;border-bottom:1px solid #e2dcd2">Capped containment ≤ 15.0 ${escapeHtml(
+      site.cvarUnit
+    )}</td></tr>
+      <tr><td style="padding:7px 8px;border-bottom:1px solid #e2dcd2">Hazardous Landfill</td><td class="mono" style="padding:7px 8px;text-align:right;border-bottom:1px solid #e2dcd2">${cvar.currentNode.volLandfillM3.toFixed(
+        1
+      )}</td><td class="mono" style="padding:7px 8px;text-align:right;border-bottom:1px solid #e2dcd2">${
+      totalVol > 0 ? ((cvar.currentNode.volLandfillM3 / totalVol) * 100).toFixed(1) : '0.0'
+    }%</td><td style="padding:7px 8px;border-bottom:1px solid #e2dcd2">Zero residual clawback</td></tr>
+    </tbody>
+  </table>
+
+  <h2 style="font-size:16px;margin-top:24px">2. Statutory Reviewer Sign-Off Checklist (${verifiedCount} / ${
+      SIGN_OFF_ITEMS.length
+    } Verified)</h2>
+  <table>
+    <thead><tr><th>Status</th><th>Audit Verification Item</th><th>Reference</th></tr></thead>
+    <tbody>${checklistRows}</tbody>
+  </table>
+
+  ${(() => {
+    const revSummary = getSiteApprovalSummary(site.id);
+    const revRec = loadSiteReviewRecord(site.id);
+    const modRows = REVIEWABLE_MODULES.map((m) => {
+      const st = revRec.statuses[m.id] ?? 'draft';
+      return `<tr><td style="padding:6px 8px;border-bottom:1px solid #e2dcd2">${escapeHtml(m.label)}</td><td class="mono" style="padding:6px 8px;border-bottom:1px solid #e2dcd2;text-transform:uppercase;font-weight:600;color:${st === 'approved' ? '#0f766e' : st === 'reviewed' ? '#9a6316' : '#645f57'}">${st}</td></tr>`;
+    }).join('');
+    return `<h2 style="font-size:16px;margin-top:24px">3. Module-Level Reviewer Approval Gate (${revSummary.approvedCount}/${revSummary.totalModules} Approved · ${revSummary.commentCount} Notes)</h2>
+    <table><thead><tr><th>Scientific Module</th><th>Sign-Off Status</th></tr></thead><tbody>${modRows}</tbody></table>`;
+  })()}
+
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:28px;padding-top:16px;border-top:1px solid #d6d0c4">
+    <div style="border:1px solid #d6d0c4;padding:14px">
+      <div class="mono" style="font-size:10px;color:#645f57;text-transform:uppercase">Consultancy / Firm Sign-Off</div>
+      <div style="margin-top:10px;font-weight:700">${escapeHtml(firmName)}</div>
+      <div class="mono" style="font-size:11px;color:#57534e;margin-top:4px">Ref: ${escapeHtml(
+        projectRef
+      )} · Date: ${todayStr}</div>
+    </div>
+    <div style="border:1px solid #d6d0c4;padding:14px">
+      <div class="mono" style="font-size:10px;color:#645f57;text-transform:uppercase">Accredited Site Auditor (${escapeHtml(
+        jurisdiction.frameworkCode
+      )})</div>
+      <div style="margin-top:10px;font-weight:700">${escapeHtml(
+        reviewerName.trim() || 'Pending Reviewer Signature'
+      )}</div>
+      <div class="mono" style="font-size:11px;color:#57534e;margin-top:4px">Accreditation: ${escapeHtml(
+        accreditationId.trim() || '___________________'
+      )}</div>
+    </div>
+  </div>
+</main>
+</body>
+</html>`;
+
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${projectRef.toLowerCase().replace(/[^a-z0-9_-]+/g, '_')}_audit_report.html`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setDownloadedAuditHtml(true);
+    window.setTimeout(() => setDownloadedAuditHtml(false), 2000);
   };
 
   const handleDownloadDeck = () => {
@@ -624,6 +976,80 @@ export const OutputPublishModal: React.FC<OutputPublishModalProps> = ({
           </div>
         </div>
 
+        {/* Firm Branding & Project Header Controls (hidden in print) */}
+        <div className="no-print px-6 py-2.5 border-b border-[#cfc8bc] dark:border-[#262626] bg-[#f4f1ea] dark:bg-[#111111] flex flex-wrap items-center justify-between gap-2.5 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#524d46] dark:text-[#a8a298]">
+              <Building2 className="w-3.5 h-3.5 text-[#1d4e89] dark:text-[#93c5fd]" />
+              Firm Branding
+            </span>
+            <input
+              type="text"
+              value={firmName}
+              onChange={(e) => setFirmName(e.target.value)}
+              placeholder="Consultancy / Firm Name"
+              aria-label="Consultancy or firm name"
+              className="w-44 sm:w-52 px-2 py-1 text-[11px] bg-white dark:bg-[#1b1b1b] text-[#18181b] dark:text-[#f3f1ec] border border-[#cfc8bc] dark:border-[#303030] rounded"
+            />
+            <input
+              type="text"
+              value={projectRef}
+              onChange={(e) => setProjectRef(e.target.value)}
+              placeholder="Project Ref ID"
+              aria-label="Project reference ID"
+              className="w-32 px-2 py-1 text-[11px] font-mono bg-white dark:bg-[#1b1b1b] text-[#18181b] dark:text-[#f3f1ec] border border-[#cfc8bc] dark:border-[#303030] rounded"
+            />
+            <input
+              type="text"
+              value={reviewerName}
+              onChange={(e) => setReviewerName(e.target.value)}
+              placeholder="Reviewer / Auditor Name"
+              aria-label="Accredited auditor name"
+              className="w-36 sm:w-40 px-2 py-1 text-[11px] bg-white dark:bg-[#1b1b1b] text-[#18181b] dark:text-[#f3f1ec] border border-[#cfc8bc] dark:border-[#303030] rounded"
+            />
+            <input
+              type="text"
+              value={accreditationId}
+              onChange={(e) => setAccreditationId(e.target.value)}
+              placeholder="Accred. #"
+              aria-label="Auditor accreditation number"
+              className="w-24 px-2 py-1 text-[11px] font-mono bg-white dark:bg-[#1b1b1b] text-[#18181b] dark:text-[#f3f1ec] border border-[#cfc8bc] dark:border-[#303030] rounded"
+            />
+          </div>
+          <div className="flex items-center gap-1.5">
+            <span className="text-[10px] font-mono text-[#645f57] dark:text-[#9c968d]">Accent</span>
+            {[
+              { hex: '#9f1d35', name: 'Imperial Claret' },
+              { hex: '#1d4e89', name: 'Prussian Blue' },
+              { hex: '#0f766e', name: 'Emerald Teal' },
+              { hex: '#18181b', name: 'Obsidian' },
+            ].map((sw) => (
+              <button
+                key={sw.hex}
+                type="button"
+                onClick={() => setBrandAccent(sw.hex)}
+                title={sw.name}
+                aria-label={`Brand accent ${sw.name}`}
+                className={`w-5 h-5 rounded-xs border-2 transition-transform ${
+                  brandAccent === sw.hex ? 'border-[#18181b] dark:border-white scale-110' : 'border-transparent'
+                }`}
+                style={{ backgroundColor: sw.hex }}
+              />
+            ))}
+            {isFirebaseConfigured && auth?.currentUser && (
+              <button
+                type="button"
+                onClick={handleSyncBrandingToCloud}
+                className="ml-2 inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded border border-[#cfc8bc] dark:border-[#333] bg-white dark:bg-[#1e1e1e] text-[#18181b] dark:text-[#f3f1ec] hover:border-[#1d4e89] whitespace-nowrap"
+                title="Sync firm branding & watermark settings to your cloud profile"
+              >
+                <Cloud className="w-3 h-3 text-[#1d4e89] dark:text-[#93c5fd]" />
+                {cloudBrandingStatus ?? 'Cloud Sync'}
+              </button>
+            )}
+          </div>
+        </div>
+
         {/* Tab Body */}
         <div className="flex-1 overflow-y-auto p-6">
           {/* TAB 1: Print-Ready Regulatory Audit Dossier & Mass-Balance Certificate */}
@@ -631,24 +1057,65 @@ export const OutputPublishModal: React.FC<OutputPublishModalProps> = ({
             <div className="space-y-4">
               <div className="no-print flex flex-wrap items-center justify-between gap-3 bg-[#e8e3dc] dark:bg-[#1a1a1a] border border-[#cfc8bc] dark:border-[#2a2a2a] rounded px-4 py-3">
                 <div className="text-xs text-[#524d46] dark:text-[#b5afa6]">
-                  Formatted for crisp A4 / US Letter white-paper printing with full chain-of-custody mass balance,{' '}
-                  <strong className="text-[#18181b] dark:text-[#f3f1ec]">{confMeta.shortLabel}</strong> classification
-                  {watermarkEnabled ? ` + "${effectiveWatermarkText}" watermark` : ''}.
+                  Branded for <strong className="text-[#18181b] dark:text-[#f3f1ec]">{firmName || 'Telluris CLM'}</strong> ·{' '}
+                  <strong className="text-[#18181b] dark:text-[#f3f1ec]">{confMeta.shortLabel}</strong> ·{' '}
+                  <span className="font-mono font-semibold text-[#0f766e] dark:text-[#34d399]">
+                    {verifiedCount}/{SIGN_OFF_ITEMS.length} Sign-Off Checks
+                  </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={handlePrintAuditPdf}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-[#b91c1c] hover:bg-[#991b1b] rounded transition-colors shrink-0"
-                >
-                  <Printer className="w-3.5 h-3.5" />
-                  Print / Save as PDF
-                </button>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const ledger = computeLifecycleCarbonLedger(cvar, {
+                        discountRate: 0.05,
+                        landfillHaulKm: 85,
+                        carbonPricePerTonne: 85,
+                        annualOmCost: 28000,
+                        horizonYears: 30,
+                      });
+                      downloadConsultingExcelWorkbook({
+                        site,
+                        jurisdiction,
+                        receipt,
+                        cvar,
+                        ledger,
+                        firmName,
+                        projectRef,
+                      });
+                      setDownloadedExcel(true);
+                      window.setTimeout(() => setDownloadedExcel(false), 2000);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#0f766e] dark:text-[#34d399] bg-white dark:bg-[#242424] border border-[#0f766e]/40 hover:border-[#0f766e] rounded transition-colors"
+                  >
+                    {downloadedExcel ? <Check className="w-3.5 h-3.5" /> : <FileSpreadsheet className="w-3.5 h-3.5" />}
+                    {downloadedExcel ? 'Excel (.xls) Saved' : 'Excel Workbook (.xls)'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDownloadBrandedAuditHtml}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#18181b] dark:text-[#f3f1ec] bg-white dark:bg-[#242424] border border-[#cfc8bc] dark:border-[#383838] hover:border-[#1d4e89] rounded transition-colors"
+                  >
+                    {downloadedAuditHtml ? <Check className="w-3.5 h-3.5 text-[#0f766e]" /> : <Download className="w-3.5 h-3.5" />}
+                    {downloadedAuditHtml ? 'Audit HTML Saved' : 'Download Branded HTML Report'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handlePrintAuditPdf}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white rounded transition-colors"
+                    style={{ backgroundColor: brandAccent }}
+                  >
+                    {downloadedPdf ? <Check className="w-3.5 h-3.5" /> : <Printer className="w-3.5 h-3.5" />}
+                    {downloadedPdf ? 'Audit PDF Saved' : 'Print / Save as PDF'}
+                  </button>
+                </div>
               </div>
 
               {/* Pure White Printable Dossier */}
               <article
                 id="telluris-print-dossier"
                 className="relative overflow-hidden bg-white text-[#18181b] border border-[#cfc8bc] rounded p-8 space-y-6 shadow-sm"
+                style={{ borderTopWidth: '5px', borderTopColor: brandAccent }}
               >
                 {watermarkEnabled && (
                   <div
@@ -683,15 +1150,18 @@ export const OutputPublishModal: React.FC<OutputPublishModalProps> = ({
 
                 <div className="relative z-10 flex flex-wrap items-start justify-between gap-4 pb-5 border-b-2 border-[#18181b]">
                   <div>
-                    <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#b91c1c] font-semibold">
-                      Telluris CLM · Statutory Decision Dossier &amp; Mass-Balance Certificate
+                    <div
+                      className="font-mono text-[10px] uppercase tracking-[0.16em] font-bold"
+                      style={{ color: brandAccent }}
+                    >
+                      {firmName || 'Telluris CLM'} · Statutory Decision Dossier &amp; Mass-Balance Certificate
                     </div>
                     <h1 className="font-editorial text-2xl font-bold text-[#18181b] mt-1">
                       {site.code}: {site.name}
                     </h1>
                     <p className="text-xs text-[#57534e] mt-1">
-                      {site.country} ({site.continent}) · {site.analyte} ({site.gwUnit}) · Coordinates{' '}
-                      {site.lat.toFixed(3)}°, {site.lon.toFixed(3)}°
+                      {site.country} ({site.continent}) · {site.analyte} ({site.gwUnit}) · Ref{' '}
+                      <span className="font-mono font-semibold text-[#18181b]">{projectRef}</span>
                     </p>
                   </div>
                   <div className="text-right font-mono text-[11px] text-[#3f3a34] space-y-0.5">
@@ -847,26 +1317,148 @@ export const OutputPublishModal: React.FC<OutputPublishModalProps> = ({
                   </div>
                 </div>
 
+                {/* Interactive Statutory Reviewer Sign-Off Checklist */}
+                <div className="relative z-10">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                    <h3 className="font-editorial text-base font-bold text-[#18181b] inline-flex items-center gap-1.5">
+                      <CheckSquare className="w-4 h-4" style={{ color: brandAccent }} />
+                      3. Statutory Reviewer Sign-Off Checklist
+                    </h3>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-[11px] font-semibold text-[#0f766e]">
+                        {verifiedCount} / {SIGN_OFF_ITEMS.length} Verified
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const allChecked = verifiedCount === SIGN_OFF_ITEMS.length;
+                          const next: Record<string, boolean> = {};
+                          SIGN_OFF_ITEMS.forEach((item) => {
+                            next[item.id] = !allChecked;
+                          });
+                          setSignOffChecks(next);
+                        }}
+                        className="no-print px-2 py-0.5 text-[10px] font-mono rounded border border-[#cfc8bc] bg-[#faf8f4] text-[#18181b] hover:border-[#0f766e]"
+                      >
+                        {verifiedCount === SIGN_OFF_ITEMS.length ? 'Clear All' : 'Verify All 6'}
+                      </button>
+                    </div>
+                  </div>
+                  <div className="border border-[#d6d0c4] rounded divide-y divide-[#e2dcd2] bg-[#faf8f4]">
+                    {SIGN_OFF_ITEMS.map((item) => {
+                      const checked = Boolean(signOffChecks[item.id]);
+                      return (
+                        <label
+                          key={item.id}
+                          className="flex items-center justify-between gap-3 px-3 py-2 text-xs cursor-pointer hover:bg-[#f2ede3]"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(e) =>
+                                setSignOffChecks((prev) => ({
+                                  ...prev,
+                                  [item.id]: e.target.checked,
+                                }))
+                              }
+                              className="h-3.5 w-3.5 accent-[#0f766e] shrink-0"
+                            />
+                            <span className={checked ? 'text-[#18181b]' : 'text-[#645f57]'}>
+                              {item.label}
+                            </span>
+                          </div>
+                          <span className="font-mono text-[10px] text-[#645f57] shrink-0">
+                            {item.ref}
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Module-Level Reviewer Approval Gate Summary */}
+                {(() => {
+                  const revSummary = getSiteApprovalSummary(site.id);
+                  const revRec = loadSiteReviewRecord(site.id);
+                  return (
+                    <div className="relative z-10">
+                      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                        <h3 className="font-editorial text-base font-bold text-[#18181b]">
+                          4. Module-Level Peer Review &amp; Approval Status
+                        </h3>
+                        <span className="font-mono text-[11px] font-semibold text-[#0f766e]">
+                          {revSummary.approvedCount} / {revSummary.totalModules} Approved ·{' '}
+                          {revSummary.reviewedCount} Reviewed · {revSummary.commentCount} Notes
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-[11px]">
+                        {REVIEWABLE_MODULES.map((m) => {
+                          const st = revRec.statuses[m.id] ?? 'draft';
+                          const tone =
+                            st === 'approved'
+                              ? 'text-[#0f766e] border-[#9fd0c4] bg-[#eef5f3]'
+                              : st === 'reviewed'
+                              ? 'text-[#9a6316] border-[#e5c994] bg-[#fdf7ec]'
+                              : 'text-[#645f57] border-[#d6d0c4] bg-[#faf8f4]';
+                          return (
+                            <div
+                              key={m.id}
+                              className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded border ${tone}`}
+                            >
+                              <span className="truncate font-medium text-[#18181b]">{m.label.split('·')[0].trim()}</span>
+                              <span className="font-mono text-[10px] uppercase font-bold shrink-0">{st}</span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                      {revRec.comments.length > 0 && (
+                        <div className="mt-2.5 border border-[#d6d0c4] rounded bg-[#faf8f4] p-2.5 space-y-1.5">
+                          <div className="font-mono text-[10px] uppercase tracking-wider text-[#645f57]">
+                            Latest Logged Reviewer Comments
+                          </div>
+                          {revRec.comments.slice(0, 3).map((c) => (
+                            <div key={c.id} className="text-[11px] text-[#3f3a34]">
+                              <span className="font-semibold text-[#18181b]">{c.author}</span>{' '}
+                              <span className="font-mono text-[10px] text-[#645f57]">
+                                [{c.moduleId.toUpperCase()} · {c.timestampIso.slice(0, 10)}]
+                              </span>
+                              : {c.comment}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+
                 {/* Auditor Sign-Off Block */}
-                <div className="pt-4 border-t border-[#d6d0c4] grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div className="relative z-10 pt-4 border-t border-[#d6d0c4] grid grid-cols-1 md:grid-cols-2 gap-6">
                   <div className="border border-[#d6d0c4] rounded p-4">
                     <div className="text-[10px] font-mono uppercase tracking-wider text-[#645f57]">
-                      Principal Environmental Modeler
+                      Principal Environmental Modeler · {firmName || 'Telluris CLM'}
                     </div>
-                    <div className="h-10 border-b border-[#a8a29e] mt-4" />
+                    <div className="h-10 border-b border-[#a8a29e] mt-3 flex items-end pb-1 text-xs font-medium text-[#18181b]">
+                      {projectRef}
+                    </div>
                     <div className="flex justify-between text-[10px] text-[#645f57] mt-1.5 font-mono">
                       <span>Signature &amp; Credentials</span>
-                      <span>Date: ____ / ____ / 20__</span>
+                      <span>Date: {todayStr}</span>
                     </div>
                   </div>
                   <div className="border border-[#d6d0c4] rounded p-4">
                     <div className="text-[10px] font-mono uppercase tracking-wider text-[#645f57]">
                       Accredited Contaminated Land Auditor ({jurisdiction.frameworkCode})
                     </div>
-                    <div className="h-10 border-b border-[#a8a29e] mt-4" />
+                    <div className="h-10 border-b border-[#a8a29e] mt-3 flex items-end justify-between pb-1 text-xs font-medium text-[#18181b]">
+                      <span>{reviewerName.trim() || ''}</span>
+                      <span className="font-mono text-[10px] text-[#57534e]">
+                        {accreditationId.trim() ? `Reg. #${accreditationId.trim()}` : ''}
+                      </span>
+                    </div>
                     <div className="flex justify-between text-[10px] text-[#645f57] mt-1.5 font-mono">
                       <span>Auditor Stamp &amp; Reg. No.</span>
-                      <span>Date: ____ / ____ / 20__</span>
+                      <span>Date: {verifiedCount === SIGN_OFF_ITEMS.length ? todayStr : '____ / ____ / 20__'}</span>
                     </div>
                   </div>
                 </div>

@@ -17,12 +17,19 @@ import {
   runLabCsvPreflight,
 } from '../models/advancedDecisionScience';
 import {
+  computeLifecycleCarbonLedger,
+  downloadConsultingExcelWorkbook,
+} from '../utils/financialCarbonLedger';
+import { loadFirmBranding } from '../utils/brandingStore';
+import {
   Check,
   Copy,
   Download,
   Edit3,
+  FileSpreadsheet,
   FlaskConical,
   Layers,
+  Leaf,
   Pause,
   Pin,
   PinOff,
@@ -1721,24 +1728,24 @@ export const CvarReuseModule: React.FC<CvarReuseModuleProps> = React.memo(({
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
           {/* Expected Value of Sample Information (EVSI / VoI) */}
           <section className="bg-[#f4f1ea] dark:bg-[#171717] border border-[#cfc8bc] dark:border-[#2a2a2a] rounded-md p-5 space-y-4">
-            <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-[#cfc8bc] dark:border-[#2a2a2a]">
-              <div>
+            <div className="space-y-1.5 pb-3 border-b border-[#cfc8bc] dark:border-[#2a2a2a]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="text-[11px] font-bold uppercase tracking-wider text-[#9a7332] flex items-center gap-1.5">
-                  <FlaskConical className="w-3.5 h-3.5" />
+                  <FlaskConical className="w-3.5 h-3.5 shrink-0" />
                   Expected Value of Sample Information (EVSI / VoI)
                 </div>
-                <h3 className="text-sm font-semibold text-[#18181b] dark:text-[#f3f1ec] mt-0.5">
-                  Should We Collect Extra NATA Sub-Samples Before Routing?
-                </h3>
-              </div>
-              <div className="text-right font-mono">
-                <div className="text-xs font-bold text-[#0f766e] dark:text-[#34d399]">
-                  n* = +{evsiResult.optimalExtraSamples} samples
-                </div>
-                <div className="text-[10px] text-[#645f57] dark:text-[#9c968d]">
-                  ROI {evsiResult.optimalRoiMultiple.toFixed(1)}×
+                <div className="flex items-baseline gap-2 font-mono shrink-0">
+                  <span className="text-xs font-bold text-[#0f766e] dark:text-[#34d399]">
+                    n* = +{evsiResult.optimalExtraSamples} samples
+                  </span>
+                  <span className="text-[10px] text-[#645f57] dark:text-[#9c968d]">
+                    ROI {evsiResult.optimalRoiMultiple.toFixed(1)}×
+                  </span>
                 </div>
               </div>
+              <h3 className="w-full text-sm font-semibold text-[#18181b] dark:text-[#f3f1ec]">
+                Should We Collect Extra NATA Sub-Samples Before Routing?
+              </h3>
             </div>
 
             <div>
@@ -1830,19 +1837,19 @@ export const CvarReuseModule: React.FC<CvarReuseModuleProps> = React.memo(({
 
           {/* Multi-Analyte PFAS Gaussian-Copula Mixture Exceedance */}
           <section className="bg-[#f4f1ea] dark:bg-[#171717] border border-[#cfc8bc] dark:border-[#2a2a2a] rounded-md p-5 space-y-4">
-            <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-[#cfc8bc] dark:border-[#2a2a2a]">
-              <div>
+            <div className="space-y-1.5 pb-3 border-b border-[#cfc8bc] dark:border-[#2a2a2a]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="text-[11px] font-bold uppercase tracking-wider text-[#9a7332] flex items-center gap-1.5">
-                  <Layers className="w-3.5 h-3.5" />
+                  <Layers className="w-3.5 h-3.5 shrink-0" />
                   Multi-Analyte Gaussian-Copula Mixture Exceedance
                 </div>
-                <h3 className="text-sm font-semibold text-[#18181b] dark:text-[#f3f1ec] mt-0.5">
-                  Correlated PFOS + PFOA + PFHxS Joint Tail Risk
-                </h3>
+                <span className="font-mono text-xs font-bold text-[#b91c1c] dark:text-[#f87171] shrink-0">
+                  +{Math.max(0, copulaResult.underestimationGapPts).toFixed(1)} pts gap
+                </span>
               </div>
-              <span className="font-mono text-xs font-bold text-[#b91c1c] dark:text-[#f87171]">
-                +{Math.max(0, copulaResult.underestimationGapPts).toFixed(1)} pts gap
-              </span>
+              <h3 className="w-full text-sm font-semibold text-[#18181b] dark:text-[#f3f1ec]">
+                Correlated PFOS + PFOA + PFHxS Joint Tail Risk
+              </h3>
             </div>
 
             <div>
@@ -1904,7 +1911,201 @@ export const CvarReuseModule: React.FC<CvarReuseModuleProps> = React.memo(({
             </p>
           </section>
         </div>
+
+        {/* 30-Year Remediation Financial NPV & Scope 1-3 Carbon Lifecycle Ledger */}
+        <LifecycleCarbonLedgerCard
+          site={site}
+          jurisdiction={jurisdiction}
+          receipt={receipt ?? 'sha256:live'}
+          cvar={result}
+        />
       </div>
     </div>
   );
 });
+
+const LifecycleCarbonLedgerCard: React.FC<{
+  site: BenchmarkSite;
+  jurisdiction: RegulatoryRuleGraph;
+  receipt: string;
+  cvar: ReturnType<typeof solveCvarReuse>;
+}> = ({ site, jurisdiction, receipt, cvar }) => {
+  const [discountRate, setDiscountRate] = useState(0.05);
+  const [haulKm, setHaulKm] = useState(85);
+  const [carbonPrice, setCarbonPrice] = useState(95);
+
+  const ledger = useMemo(
+    () =>
+      computeLifecycleCarbonLedger(cvar, {
+        discountRate,
+        landfillHaulKm: haulKm,
+        carbonPricePerTonne: carbonPrice,
+        annualOmCost: 14500,
+        horizonYears: 30,
+      }),
+    [cvar, discountRate, haulKm, carbonPrice]
+  );
+
+  const cur = jurisdiction.currency;
+
+  return (
+    <section className="bg-[#f4f1ea] dark:bg-[#171717] border border-[#cfc8bc] dark:border-[#2a2a2a] rounded-md p-6 space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2 text-xs text-[#645f57] dark:text-[#9c968d]">
+            <Leaf className="w-3.5 h-3.5 text-[#0f766e] dark:text-[#34d399]" />
+            <span>30-Year Remediation Financial NPV · Scope 1–3 Carbon Accounting · Excel Deliverable</span>
+          </div>
+          <h3 className="text-base font-semibold text-[#18181b] dark:text-[#f3f1ec]">
+            Lifecycle CapEx/O&amp;M NPV &amp; Carbon Emissions Ledger
+          </h3>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            const branding = loadFirmBranding(site.code);
+            downloadConsultingExcelWorkbook({
+              site,
+              jurisdiction,
+              receipt,
+              cvar,
+              ledger,
+              firmName: branding.firmName,
+              projectRef: branding.projectRef,
+            });
+          }}
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded bg-[#0f766e] hover:bg-[#115e59] text-white whitespace-nowrap shrink-0"
+        >
+          <FileSpreadsheet className="w-3.5 h-3.5" />
+          Download Multi-Sheet Excel (.xls)
+        </button>
+      </div>
+
+      {/* Controls */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+        <div className="space-y-1">
+          <div className="flex justify-between">
+            <span className="text-[#524d46] dark:text-[#a8a298]">Real Discount Rate (r)</span>
+            <span className="font-mono font-semibold tabular-nums">{(discountRate * 100).toFixed(1)}%</span>
+          </div>
+          <input
+            type="range"
+            min={0.02}
+            max={0.12}
+            step={0.005}
+            value={discountRate}
+            onChange={(e) => setDiscountRate(Number(e.target.value))}
+            className="sci-slider"
+          />
+        </div>
+        <div className="space-y-1">
+          <div className="flex justify-between">
+            <span className="text-[#524d46] dark:text-[#a8a298]">Hazardous Landfill Haulage</span>
+            <span className="font-mono font-semibold tabular-nums">{haulKm} km</span>
+          </div>
+          <input
+            type="range"
+            min={15}
+            max={300}
+            step={5}
+            value={haulKm}
+            onChange={(e) => setHaulKm(Number(e.target.value))}
+            className="sci-slider"
+          />
+        </div>
+        <div className="space-y-1">
+          <div className="flex justify-between">
+            <span className="text-[#524d46] dark:text-[#a8a298]">Shadow Carbon Price</span>
+            <span className="font-mono font-semibold tabular-nums">
+              {cur} {carbonPrice}/t CO₂e
+            </span>
+          </div>
+          <input
+            type="range"
+            min={0}
+            max={250}
+            step={5}
+            value={carbonPrice}
+            onChange={(e) => setCarbonPrice(Number(e.target.value))}
+            className="sci-slider"
+          />
+        </div>
+      </div>
+
+      {/* 4-Column Financial & Carbon KPI Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+        <div className="p-3 rounded border border-[#cfc8bc] dark:border-[#2a2a2a] bg-white dark:bg-[#1a1a1a]">
+          <div className="text-[#645f57] dark:text-[#9c968d]">30-Yr Remediation NPV</div>
+          <div className="mt-1 font-mono text-lg font-bold tabular-nums text-[#18181b] dark:text-[#f3f1ec]">
+            {cur} {Math.round(ledger.npvTotal).toLocaleString()}
+          </div>
+          <div className="text-[11px] font-mono text-[#645f57] dark:text-[#9c968d]">
+            CapEx {Math.round(ledger.npvCapex / 1000)}k · O&amp;M PV {Math.round(ledger.npvOm / 1000)}k
+          </div>
+        </div>
+        <div className="p-3 rounded border border-[#cfc8bc] dark:border-[#2a2a2a] bg-white dark:bg-[#1a1a1a]">
+          <div className="text-[#645f57] dark:text-[#9c968d]">Net Lifecycle NPV Savings</div>
+          <div
+            className={`mt-1 font-mono text-lg font-bold tabular-nums ${
+              ledger.netNpvSavings >= 0
+                ? 'text-[#0f766e] dark:text-[#34d399]'
+                : 'text-[#9f1d35] dark:text-[#f87171]'
+            }`}
+          >
+            {ledger.netNpvSavings >= 0 ? '+' : ''}
+            {cur} {Math.round(ledger.netNpvSavings).toLocaleString()}
+          </div>
+          <div className="text-[11px] font-mono text-[#645f57] dark:text-[#9c968d]">
+            vs dig-and-dump ({Math.round(ledger.landfillOnlyNpv / 1000)}k)
+          </div>
+        </div>
+        <div className="p-3 rounded border border-[#cfc8bc] dark:border-[#2a2a2a] bg-white dark:bg-[#1a1a1a]">
+          <div className="text-[#645f57] dark:text-[#9c968d]">Lifecycle Scope 1–3 CO₂e</div>
+          <div className="mt-1 font-mono text-lg font-bold tabular-nums text-[#1d4e89] dark:text-[#93c5fd]">
+            {ledger.totalCo2eTonnes.toFixed(1)} t
+          </div>
+          <div className="text-[11px] font-mono text-[#645f57] dark:text-[#9c968d]">
+            Shadow cost {cur} {Math.round(ledger.carbonShadowCostTotal).toLocaleString()}
+          </div>
+        </div>
+        <div className="p-3 rounded border border-[#cfc8bc] dark:border-[#2a2a2a] bg-white dark:bg-[#1a1a1a]">
+          <div className="text-[#645f57] dark:text-[#9c968d]">CO₂e Abated vs Landfill</div>
+          <div className="mt-1 font-mono text-lg font-bold tabular-nums text-[#0f766e] dark:text-[#34d399]">
+            −{ledger.co2eAbatedTonnes.toFixed(1)} t
+          </div>
+          <div className="text-[11px] font-mono text-[#0f766e] dark:text-[#34d399]">
+            −{ledger.co2eAbatementPct.toFixed(1)}% embodied &amp; haulage cut
+          </div>
+        </div>
+      </div>
+
+      {/* Pathway Breakdown Table */}
+      <div className="overflow-x-auto border border-[#cfc8bc] dark:border-[#2a2a2a] rounded bg-white dark:bg-[#1a1a1a]">
+        <table className="w-full text-xs text-left border-collapse">
+          <thead>
+            <tr className="border-b border-[#d6d0c4] dark:border-[#2c2c2c] bg-[#f8f5ef] dark:bg-[#141414] text-[11px] text-[#524d46] dark:text-[#a8a298]">
+              <th className="py-2 px-3 font-semibold">Disposition Pathway</th>
+              <th className="py-2 px-3 font-semibold text-right">Volume (m³)</th>
+              <th className="py-2 px-3 font-semibold text-right">Direct CapEx ({cur})</th>
+              <th className="py-2 px-3 font-semibold text-right">Scope 1–3 CO₂e (t)</th>
+              <th className="py-2 px-3 font-semibold text-right">Carbon Shadow ({cur})</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-[#e8e3dc] dark:divide-[#262626] font-mono tabular-nums">
+            {ledger.breakdowns.map((b) => (
+              <tr key={b.pathway}>
+                <td className="py-2 px-3 font-sans font-medium text-[#18181b] dark:text-[#f3f1ec]">
+                  {b.pathway}
+                </td>
+                <td className="py-2 px-3 text-right">{b.volumeM3.toFixed(1)}</td>
+                <td className="py-2 px-3 text-right">{Math.round(b.capex).toLocaleString()}</td>
+                <td className="py-2 px-3 text-right">{b.co2eTonnes.toFixed(2)}</td>
+                <td className="py-2 px-3 text-right">{Math.round(b.carbonShadowCost).toLocaleString()}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+};

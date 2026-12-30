@@ -10,6 +10,7 @@ import {
   computeConformalComplianceBounds,
   InverseDesignResult,
 } from '../models/novelDecisionEngine';
+import { runCovariateShiftFederatedConformal } from '../models/sobolAndDecayChain';
 import { useInverseSolver, usePortfolioSolver } from '../hooks/useSolverWorker';
 import { EditorialFigure, PUB_COLORS } from './EditorialFigure';
 import { MathEquation } from './MathEquation';
@@ -19,6 +20,7 @@ import {
   CheckCircle2,
   Compass,
   Globe2,
+  Lock,
   ShieldCheck,
   Sliders,
   Sparkles,
@@ -52,10 +54,15 @@ export const FrontierLabModule: React.FC<FrontierLabModuleProps> = React.memo(({
   const [targetCoveragePct, setTargetCoveragePct] = useState<number>(95);
   const [heavyTailDf, setHeavyTailDf] = useState<number>(4.0);
   const [censoringPct, setCensoringPct] = useState<number>(45);
+  const [dpEpsilon, setDpEpsilon] = useState<number>(2.0);
+  const [kernelTau, setKernelTau] = useState<number>(0.85);
+  const [hoveredCurveIdx, setHoveredCurveIdx] = useState<number | null>(null);
 
   const dTargetCoveragePct = useDeferredValue(targetCoveragePct);
   const dHeavyTailDf = useDeferredValue(heavyTailDf);
   const dCensoringPct = useDeferredValue(censoringPct);
+  const dDpEpsilon = useDeferredValue(dpEpsilon);
+  const dKernelTau = useDeferredValue(kernelTau);
 
   // Global Portfolio controls
   const [globalBudgetM, setGlobalBudgetM] = useState<number>(0.85);
@@ -86,6 +93,17 @@ export const FrontierLabModule: React.FC<FrontierLabModuleProps> = React.memo(({
       heavyTailDf: dHeavyTailDf,
     });
   }, [activeTab, site, jurisdiction, dTargetCoveragePct, dCensoringPct, dHeavyTailDf]);
+
+  const federatedCovariateShift = useMemo(() => {
+    if (activeTab !== 'conformal') return null;
+    const validSiteId = (site.id in BENCHMARK_SITES ? site.id : 'site_afff_pfas') as BenchmarkSiteId;
+    return runCovariateShiftFederatedConformal({
+      targetSiteId: validSiteId,
+      alpha: 1 - dTargetCoveragePct / 100,
+      privacyEpsilonDp: dDpEpsilon,
+      bandwidthTau: dKernelTau,
+    });
+  }, [activeTab, site.id, dTargetCoveragePct, dDpEpsilon, dKernelTau]);
 
   const { result: portfolio, computing: portfolioComputing } = usePortfolioSolver(
     dGlobalBudgetM,
@@ -118,16 +136,16 @@ export const FrontierLabModule: React.FC<FrontierLabModuleProps> = React.memo(({
     <div className="space-y-6">
       {/* Header Banner */}
       <section className="rounded-lg border border-[#cfc8bc] dark:border-[#262626] bg-[#f8f5ef] dark:bg-[#141414] p-5">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-          <div>
+        <div className="flex flex-col gap-3.5">
+          <div className="space-y-1.5">
             <div className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#9a7332] dark:text-[#e5cca3]">
               <Sparkles className="w-3.5 h-3.5" />
               Frontier Decision Science Lab · {site.code} ({jurisdiction.shortName})
             </div>
-            <h1 className="text-xl sm:text-2xl font-serif font-semibold text-[#18181b] dark:text-[#f3f1ec] mt-1">
+            <h1 className="w-full text-xl sm:text-2xl font-serif font-semibold text-[#18181b] dark:text-[#f3f1ec]">
               Distribution-Free Conformal Certification, Global Portfolio &amp; Inverse Design
             </h1>
-            <p className="text-sm text-[#524d46] dark:text-[#a8a298] mt-1 max-w-3xl">
+            <p className="text-sm text-[#524d46] dark:text-[#a8a298] max-w-4xl">
               {personaMode === 'executive'
                 ? 'Certify statutory compliance without distributional assumptions, allocate global remediation capital with carbon shadow pricing, and invert regulatory caps into minimum-cost engineering specs.'
                 : 'Finite-sample split-conformal exceedance bounds under left-censoring and Student-t shocks, equity-weighted multi-site knapsack allocation, and coupled inverse-design feasibility.'}
@@ -135,7 +153,7 @@ export const FrontierLabModule: React.FC<FrontierLabModuleProps> = React.memo(({
           </div>
 
           {/* Sub-view Switcher */}
-          <div className="inline-flex rounded-md border border-[#cfc8bc] dark:border-[#2e2e2e] bg-[#f4f1ea] dark:bg-[#1a1a1a] p-1 self-start">
+          <div className="inline-flex flex-wrap rounded-md border border-[#cfc8bc] dark:border-[#2e2e2e] bg-[#f4f1ea] dark:bg-[#1a1a1a] p-1 gap-1 self-start">
             {(
               [
                 { id: 'conformal', label: 'Conformal Cert', icon: ShieldCheck },
@@ -368,6 +386,41 @@ export const FrontierLabModule: React.FC<FrontierLabModuleProps> = React.memo(({
                   );
                 })}
 
+                {/* Interactive Vertical Hover Crosshair Probe */}
+                {hoveredCurveIdx !== null && conformal.coverageCurve[hoveredCurveIdx] && (() => {
+                  const x = 95 + (hoveredCurveIdx / (conformal.coverageCurve.length - 1)) * 560;
+                  return (
+                    <line
+                      x1={x}
+                      y1={46}
+                      x2={x}
+                      y2={285}
+                      stroke={PUB_COLORS.obsidian}
+                      strokeWidth={1.1}
+                      strokeDasharray="3 2"
+                      opacity={0.55}
+                    />
+                  );
+                })()}
+
+                {/* Hover Hit Bands */}
+                {conformal.coverageCurve.map((pt, i) => {
+                  const x = 95 + (i / (conformal.coverageCurve.length - 1)) * 560;
+                  const bandW = 560 / Math.max(1, conformal.coverageCurve.length - 1);
+                  return (
+                    <rect
+                      key={`hit-${pt.alpha}`}
+                      x={x - bandW / 2}
+                      y={46}
+                      width={bandW}
+                      height={240}
+                      fill="transparent"
+                      onMouseEnter={() => setHoveredCurveIdx(i)}
+                      onMouseLeave={() => setHoveredCurveIdx(null)}
+                    />
+                  );
+                })}
+
                 {/* X-axis labels */}
                 {conformal.coverageCurve.map((pt, i) => {
                   const x = 95 + (i / (conformal.coverageCurve.length - 1)) * 560;
@@ -393,7 +446,173 @@ export const FrontierLabModule: React.FC<FrontierLabModuleProps> = React.memo(({
                   <text x={389} y={4} fontSize={11} fill={PUB_COLORS.subtitle}>Ideal 1−α Diagonal</text>
                 </g>
               </svg>
+
+              {hoveredCurveIdx !== null && conformal.coverageCurve[hoveredCurveIdx] && (
+                <div className="mt-2 px-3 py-2 rounded border border-[#d6d3cb] bg-[#f9f8f4] flex flex-wrap items-center justify-between gap-2 text-xs font-mono tabular-nums text-[#0f172a]">
+                  <span>
+                    Target 1−α:{' '}
+                    <strong>{(conformal.coverageCurve[hoveredCurveIdx].targetCoverage * 100).toFixed(0)}%</strong>
+                  </span>
+                  <span style={{ color: PUB_COLORS.teal }}>
+                    Split-Conformal:{' '}
+                    <strong>{(conformal.coverageCurve[hoveredCurveIdx].conformalCoverage * 100).toFixed(1)}%</strong>
+                  </span>
+                  <span style={{ color: PUB_COLORS.prussian }}>
+                    Tobit MLE:{' '}
+                    <strong>{(conformal.coverageCurve[hoveredCurveIdx].parametricCoverage * 100).toFixed(1)}%</strong>
+                  </span>
+                  <span style={{ color: PUB_COLORS.claret }}>
+                    ½-LOR Naive:{' '}
+                    <strong>{(conformal.coverageCurve[hoveredCurveIdx].halfLorCoverage * 100).toFixed(1)}%</strong>
+                  </span>
+                </div>
+              )}
             </EditorialFigure>
+
+            {/* Covariate-Shift Weighted Federated Conformal Calibration */}
+            {federatedCovariateShift && (
+              <section className="rounded-lg border border-[#cfc8bc] dark:border-[#2a2a2a] bg-[#f4f1ea] dark:bg-[#171717] p-5 space-y-4">
+                <div className="space-y-1.5 pb-3 border-b border-[#cfc8bc] dark:border-[#2a2a2a]">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-[#9a7332] flex items-center gap-1.5">
+                      <Lock className="w-3.5 h-3.5 shrink-0" />
+                      Covariate-Shift Weighted Federated Conformal Calibration (DP-Laplace)
+                    </div>
+                    <span className="font-mono text-xs font-semibold text-[#0f766e] dark:text-[#34d399]">
+                      Target {federatedCovariateShift.targetSiteCode} · N_eff ={' '}
+                      {federatedCovariateShift.effectiveSampleSize.toFixed(1)} / {federatedCovariateShift.pooledSketches}
+                    </span>
+                  </div>
+                  <h3 className="w-full text-sm font-semibold text-[#18181b] dark:text-[#f3f1ec]">
+                    Density-Ratio Importance Reweighting Across Heterogeneous Global Aquifers
+                  </h3>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                  <div>
+                    <div className="flex items-baseline justify-between mb-1">
+                      <label htmlFor="fed-dp-eps" className="text-[#524d46] dark:text-[#a8a298]">
+                        Differential Privacy Budget (ε_DP)
+                      </label>
+                      <span className="font-mono font-semibold text-[#18181b] dark:text-[#f3f1ec]">
+                        ε = {dpEpsilon.toFixed(2)}
+                      </span>
+                    </div>
+                    <input
+                      id="fed-dp-eps"
+                      type="range"
+                      min={0.5}
+                      max={6.0}
+                      step={0.25}
+                      value={dpEpsilon}
+                      onChange={(e) => setDpEpsilon(parseFloat(e.target.value))}
+                      className="sci-slider"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex items-baseline justify-between mb-1">
+                      <label htmlFor="fed-kernel-tau" className="text-[#524d46] dark:text-[#a8a298]">
+                        Aquifer Velocity Kernel Bandwidth (τ)
+                      </label>
+                      <span className="font-mono font-semibold text-[#18181b] dark:text-[#f3f1ec]">
+                        τ = {kernelTau.toFixed(2)}
+                      </span>
+                    </div>
+                    <input
+                      id="fed-kernel-tau"
+                      type="range"
+                      min={0.3}
+                      max={2.0}
+                      step={0.05}
+                      value={kernelTau}
+                      onChange={(e) => setKernelTau(parseFloat(e.target.value))}
+                      className="sci-slider"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+                  <div className="p-3 rounded border border-[#cfc8bc] dark:border-[#2a2a2a] bg-[#f8f5ef] dark:bg-[#1b1b1b]">
+                    <div className="text-[#645f57] dark:text-[#9c968d]">Weighted Empirical Cov.</div>
+                    <div className="font-mono text-base font-bold text-[#0f766e] dark:text-[#34d399] mt-0.5 tabular-nums">
+                      {(federatedCovariateShift.weightedEmpiricalCoverage * 100).toFixed(1)}%
+                    </div>
+                  </div>
+                  <div className="p-3 rounded border border-[#cfc8bc] dark:border-[#2a2a2a] bg-[#f8f5ef] dark:bg-[#1b1b1b]">
+                    <div className="text-[#645f57] dark:text-[#9c968d]">Unweighted Pooled Cov.</div>
+                    <div className="font-mono text-base font-bold text-[#b91c1c] dark:text-[#f87171] mt-0.5 tabular-nums">
+                      {(federatedCovariateShift.unweightedEmpiricalCoverage * 100).toFixed(1)}%
+                    </div>
+                  </div>
+                  <div className="p-3 rounded border border-[#cfc8bc] dark:border-[#2a2a2a] bg-[#f8f5ef] dark:bg-[#1b1b1b]">
+                    <div className="text-[#645f57] dark:text-[#9c968d]">Weighted Conformal q̂</div>
+                    <div className="font-mono text-base font-bold text-[#18181b] dark:text-[#f3f1ec] mt-0.5 tabular-nums">
+                      {federatedCovariateShift.weightedConformalQuantile.toFixed(3)}×
+                    </div>
+                  </div>
+                  <div className="p-3 rounded border border-[#cfc8bc] dark:border-[#2a2a2a] bg-[#f8f5ef] dark:bg-[#1b1b1b]">
+                    <div className="text-[#645f57] dark:text-[#9c968d]">Unweighted Quantile q̂</div>
+                    <div className="font-mono text-base font-bold text-[#524d46] dark:text-[#a8a298] mt-0.5 tabular-nums">
+                      {federatedCovariateShift.unweightedConformalQuantile.toFixed(3)}×
+                    </div>
+                  </div>
+                </div>
+
+                {/* Comparison Bars */}
+                <div className="bg-white rounded border border-[#d6d3cb] p-3.5 overflow-x-auto">
+                  <svg viewBox="0 0 640 102" className="w-full h-auto min-w-[460px] select-none">
+                    {[
+                      {
+                        label: 'Covariate-Shift Weighted (DP)',
+                        val: federatedCovariateShift.weightedEmpiricalCoverage,
+                        color: PUB_COLORS.teal,
+                        y: 16,
+                      },
+                      {
+                        label: 'Unweighted Federated Pool',
+                        val: federatedCovariateShift.unweightedEmpiricalCoverage,
+                        color: PUB_COLORS.claret,
+                        y: 52,
+                      },
+                    ].map((row) => {
+                      const barW = Math.max(4, Math.min(1, row.val) * 380);
+                      return (
+                        <g key={row.label}>
+                          <text x={195} y={row.y + 13} textAnchor="end" fontSize={11} fill={PUB_COLORS.obsidian}>
+                            {row.label}
+                          </text>
+                          <rect x={205} y={row.y} width={380} height={18} rx={2} fill="#f1f5f9" />
+                          <rect x={205} y={row.y} width={barW} height={18} rx={2} fill={row.color} />
+                          <text
+                            x={205 + barW + 8}
+                            y={row.y + 13}
+                            fontSize={10.5}
+                            fontWeight={700}
+                            fill={row.color}
+                            className="font-mono"
+                          >
+                            {(row.val * 100).toFixed(1)}%
+                          </text>
+                        </g>
+                      );
+                    })}
+                    {/* Nominal Target Vertical Line */}
+                    {(() => {
+                      const tx = 205 + (dTargetCoveragePct / 100) * 380;
+                      return (
+                        <g>
+                          <line x1={tx} y1={8} x2={tx} y2={84} stroke={PUB_COLORS.obsidian} strokeWidth={1.4} strokeDasharray="4 3" />
+                          <text x={tx} y={96} textAnchor="middle" fontSize={9.5} fill={PUB_COLORS.obsidian} className="font-mono">
+                            Target {dTargetCoveragePct}%
+                          </text>
+                        </g>
+                      );
+                    })()}
+                  </svg>
+                </div>
+              </section>
+            )}
           </div>
         </div>
       )}

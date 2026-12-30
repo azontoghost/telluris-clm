@@ -21,7 +21,7 @@
 
   h1, h2, h3, h4 {
     font-family: var(--font-display);
-    text-wrap: balance;
+    text-wrap: pretty;
   }
 
   /* Precision tactile button responsiveness across all modules */
@@ -184,6 +184,33 @@ input[type="range"].sci-slider:focus-visible {
 }
 .touch-scroll-x::-webkit-scrollbar {
   display: none;
+}
+
+/* Compact Field-Tablet Inspection Mode (high-contrast, >=44px tap targets, focused layout) */
+[data-field-mode="true"] main {
+  max-width: 1020px !important;
+  padding-left: 0.75rem !important;
+  padding-right: 0.75rem !important;
+}
+
+[data-field-mode="true"] button:not(.no-field-scale),
+[data-field-mode="true"] select {
+  min-height: 40px;
+}
+
+[data-field-mode="true"] input[type="range"].sci-slider::-webkit-slider-thumb {
+  width: 22px;
+  height: 22px;
+}
+
+[data-field-mode="true"] input[type="range"].sci-slider::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+}
+
+[data-field-mode="true"] section,
+[data-field-mode="true"] article {
+  border-width: 1.5px;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -4,8 +4,18 @@ import { CovarianceKernel, PrbBarrier, solveSpatialSpde, SpdeLayerMode, SpdePara
 import { MathEquation } from './MathEquation';
 import { EditorialFigure, PUB_COLORS } from './EditorialFigure';
 import { SpdeEqualEarthOverlay } from './SpdeEqualEarthOverlay';
-import { buildSpatialExceedanceGeoJson, downloadGeoJson } from '../utils/gisExport';
-import { Crosshair, Download, Globe2, Grid, MapPinPlus, Pause, Play, RotateCcw, Shield, SlidersHorizontal, Trash2 } from 'lucide-react';
+import {
+  buildSampleSiteGeoJson,
+  buildSpatialExceedanceGeoJson,
+  downloadGeoJson,
+  ImportedGeoJsonOverlay,
+  parseGeoJsonOverlay,
+} from '../utils/gisExport';
+import {
+  buildWellHydrographAndLog,
+  optimizeLtmWellNetwork,
+} from '../models/ltmOptimizerAndHydrograph';
+import { Crosshair, Download, Globe2, Grid, Layers, MapPinPlus, Pause, Play, RotateCcw, Shield, SlidersHorizontal, Trash2, Upload, X } from 'lucide-react';
 
 interface SpatialSpdeModuleProps {
   site: BenchmarkSite;
@@ -115,6 +125,10 @@ export const SpatialSpdeModule: React.FC<SpatialSpdeModuleProps> = React.memo(({
   const [showCriterionContour, setShowCriterionContour] = useState(true);
   const [isPlaying, setIsPlaying] = useState(false);
   const [splitScrubberPct, setSplitScrubberPct] = useState<number | null>(null);
+  const [geoJsonOverlay, setGeoJsonOverlay] = useState<ImportedGeoJsonOverlay | null>(null);
+  const [showGeoJsonImport, setShowGeoJsonImport] = useState(false);
+  const [geoJsonText, setGeoJsonText] = useState('');
+  const [geoJsonError, setGeoJsonError] = useState<string | null>(null);
   const [probe, setProbe] = useState<{
     xM: number;
     yM: number;
@@ -128,6 +142,8 @@ export const SpatialSpdeModule: React.FC<SpatialSpdeModuleProps> = React.memo(({
   useEffect(() => {
     setParams(defaultParams);
     setDraftBarrier(null);
+    setGeoJsonOverlay(null);
+    setGeoJsonError(null);
   }, [defaultParams]);
 
   useEffect(() => {
@@ -143,6 +159,27 @@ export const SpatialSpdeModule: React.FC<SpatialSpdeModuleProps> = React.memo(({
   const result = useMemo(
     () => solveSpatialSpde(site, jurisdiction, deferredParams),
     [site, jurisdiction, deferredParams]
+  );
+
+  const [selectedLogWellId, setSelectedLogWellId] = useState<string>('');
+  const [ltmCostPerEvent, setLtmCostPerEvent] = useState<number>(850);
+  const [ltmRmseTol, setLtmRmseTol] = useState<number>(5);
+
+  const activeLogWellId =
+    result.wells.some((w) => w.id === selectedLogWellId)
+      ? selectedLogWellId
+      : result.wells[0]?.id ?? '';
+
+  const wellHydroLog = useMemo(() => {
+    const w = result.wells.find((item) => item.id === activeLogWellId);
+    if (!w) return null;
+    return buildWellHydrographAndLog(site, w, w.posteriorMean, result.lor);
+  }, [site, result.wells, result.lor, activeLogWellId]);
+
+  const ltmPlan = useMemo(
+    () =>
+      optimizeLtmWellNetwork(site, jurisdiction, result.wells, ltmCostPerEvent, ltmRmseTol),
+    [site, jurisdiction, result.wells, ltmCostPerEvent, ltmRmseTol]
   );
 
   useEffect(() => {
@@ -428,6 +465,67 @@ export const SpatialSpdeModule: React.FC<SpatialSpdeModuleProps> = React.memo(({
       ctx.stroke();
       ctx.restore();
     }
+
+    // Imported GeoJSON Polygons, LineStrings & Bores Overlay
+    if (geoJsonOverlay) {
+      ctx.save();
+      for (const shape of geoJsonOverlay.shapes) {
+        if (shape.pointsM.length < 2) continue;
+        ctx.beginPath();
+        shape.pointsM.forEach((pt, i) => {
+          const sx = (pt.xM / result.widthM) * W;
+          const sy = (pt.yM / result.heightM) * H;
+          if (i === 0) ctx.moveTo(sx, sy);
+          else ctx.lineTo(sx, sy);
+        });
+        if (shape.kind === 'Polygon') {
+          ctx.closePath();
+          ctx.fillStyle = 'rgba(29, 78, 137, 0.08)';
+          ctx.fill();
+        }
+        ctx.setLineDash([6, 4]);
+        ctx.strokeStyle = PUB_COLORS.prussian;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        const firstPt = shape.pointsM[0];
+        const lx = Math.min(W - 145, Math.max(8, (firstPt.xM / result.widthM) * W + 4));
+        const ly = Math.max(16, (firstPt.yM / result.heightM) * H - 6);
+        const tag = shape.label.slice(0, 24);
+        ctx.fillStyle = 'rgba(255,255,255,0.92)';
+        ctx.strokeStyle = PUB_COLORS.prussian;
+        ctx.lineWidth = 0.85;
+        ctx.fillRect(lx, ly - 11, Math.max(80, tag.length * 5.8 + 10), 14);
+        ctx.strokeRect(lx, ly - 11, Math.max(80, tag.length * 5.8 + 10), 14);
+        ctx.font = '600 9px "IBM Plex Mono", monospace';
+        ctx.fillStyle = PUB_COLORS.prussian;
+        ctx.fillText(tag, lx + 4, ly - 1);
+      }
+
+      for (const b of geoJsonOverlay.bores) {
+        const px = (b.xM / result.widthM) * W;
+        const py = (b.yM / result.heightM) * H;
+        ctx.beginPath();
+        ctx.moveTo(px, py - 6);
+        ctx.lineTo(px + 6, py);
+        ctx.lineTo(px, py + 6);
+        ctx.lineTo(px - 6, py);
+        ctx.closePath();
+        ctx.fillStyle = PUB_COLORS.prussian;
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        ctx.font = '600 9.5px "IBM Plex Mono", monospace';
+        ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+        ctx.lineWidth = 2.5;
+        ctx.strokeText(b.id, px + 8, py + 3);
+        ctx.fillStyle = PUB_COLORS.prussian;
+        ctx.fillText(b.id, px + 8, py + 3);
+      }
+      ctx.restore();
+    }
   }, [
     mapView,
     result,
@@ -439,6 +537,7 @@ export const SpatialSpdeModule: React.FC<SpatialSpdeModuleProps> = React.memo(({
     params.velocityMYr,
     params.barriers,
     draftBarrier,
+    geoJsonOverlay,
   ]);
 
   const toFieldCoords = (e: React.MouseEvent<HTMLCanvasElement>) => {
@@ -1149,6 +1248,19 @@ export const SpatialSpdeModule: React.FC<SpatialSpdeModuleProps> = React.memo(({
               </button>
               <button
                 type="button"
+                onClick={() => setShowGeoJsonImport((prev) => !prev)}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded border transition-colors whitespace-nowrap shrink-0 ${
+                  showGeoJsonImport || geoJsonOverlay
+                    ? 'bg-[#1d4e89] text-white border-[#1d4e89]'
+                    : 'bg-[#f9f8f4] text-[#0f172a] border-[#d6d3cb] hover:border-[#1d4e89]'
+                }`}
+                title="Import RFC 7946 GeoJSON site parcel boundaries, plumes, or bores"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                {geoJsonOverlay ? `GIS Layer (${geoJsonOverlay.totalFeatures})` : 'Import GeoJSON'}
+              </button>
+              <button
+                type="button"
                 onClick={() => {
                   const fc = buildSpatialExceedanceGeoJson({
                     site,
@@ -1166,7 +1278,7 @@ export const SpatialSpdeModule: React.FC<SpatialSpdeModuleProps> = React.memo(({
                 title="Export WGS84 GeoJSON polygons and wells for QGIS / ArcGIS"
               >
                 <Download className="w-3.5 h-3.5" />
-                GeoJSON
+                Export GeoJSON
               </button>
               <div
                 role="group"
@@ -1201,6 +1313,166 @@ export const SpatialSpdeModule: React.FC<SpatialSpdeModuleProps> = React.memo(({
             </div>
           }
         >
+          {/* GeoJSON Importer & Active GIS Layer Panel */}
+          {(showGeoJsonImport || geoJsonOverlay) && (
+            <div className="mb-3 p-3 rounded border border-[#1d4e89]/35 bg-[#f5f8fc] dark:bg-[#101824] space-y-2.5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 font-semibold text-[#1d4e89] dark:text-[#93c5fd]">
+                  <Layers className="w-3.5 h-3.5" />
+                  <span>RFC 7946 GeoJSON Plume &amp; Bore Overlay</span>
+                  {geoJsonOverlay && (
+                    <span className="font-mono text-[10px] font-normal text-[#475569] dark:text-[#cbd5e1]">
+                      · {geoJsonOverlay.filename} ({geoJsonOverlay.shapes.length} shapes, {geoJsonOverlay.bores.length} bores)
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  {geoJsonOverlay && geoJsonOverlay.bores.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setParams((p) => {
+                          const existing = p.customWells ?? [];
+                          const existingIds = new Set(existing.map((w) => w.id));
+                          const merged = [
+                            ...existing,
+                            ...geoJsonOverlay.bores
+                              .filter((b) => !existingIds.has(b.id))
+                              .map((b) => ({
+                                id: b.id,
+                                label: b.label,
+                                x: Math.round(b.xM),
+                                y: Math.round(b.yM),
+                                aquiferUnit: b.aquiferUnit,
+                                depthM: b.depthM,
+                              })),
+                          ];
+                          return { ...p, customWells: merged };
+                        });
+                        setMapView('local_canvas');
+                      }}
+                      className="px-2 py-1 text-[11px] font-semibold rounded bg-[#0f766e] text-white hover:bg-[#115e59]"
+                    >
+                      Merge {geoJsonOverlay.bores.length} Bores into Kriging
+                    </button>
+                  )}
+                  {geoJsonOverlay && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setGeoJsonOverlay(null);
+                        setGeoJsonText('');
+                        setGeoJsonError(null);
+                      }}
+                      className="px-2 py-1 text-[11px] rounded border border-[#cfc8bc] dark:border-[#333] text-[#524d46] dark:text-[#a8a298] hover:text-[#b91c1c]"
+                    >
+                      Clear Layer
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowGeoJsonImport(false)}
+                    className="p-1 text-[#645f57] hover:text-[#18181b] dark:hover:text-white"
+                    aria-label="Collapse GeoJSON panel"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              {showGeoJsonImport && (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-[#1d4e89]/40 bg-white dark:bg-[#18181b] text-[#1d4e89] dark:text-[#93c5fd] font-medium cursor-pointer hover:border-[#1d4e89]">
+                      <Upload className="w-3.5 h-3.5" />
+                      Upload .geojson / .json
+                      <input
+                        type="file"
+                        accept=".geojson,.json,application/geo+json,application/json"
+                        className="sr-only"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          const reader = new FileReader();
+                          reader.onload = () => {
+                            const text = String(reader.result ?? '');
+                            setGeoJsonText(text);
+                            try {
+                              const overlay = parseGeoJsonOverlay(text, site, result.widthM, result.heightM, file.name);
+                              setGeoJsonOverlay(overlay);
+                              setGeoJsonError(null);
+                              setMapView('local_canvas');
+                            } catch (err) {
+                              setGeoJsonError(err instanceof Error ? err.message : 'Invalid GeoJSON file.');
+                            }
+                          };
+                          reader.readAsText(file);
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const sample = buildSampleSiteGeoJson(site);
+                        setGeoJsonText(sample);
+                        const overlay = parseGeoJsonOverlay(
+                          sample,
+                          site,
+                          result.widthM,
+                          result.heightM,
+                          `${site.code}_field_survey.geojson`
+                        );
+                        setGeoJsonOverlay(overlay);
+                        setGeoJsonError(null);
+                        setMapView('local_canvas');
+                      }}
+                      className="px-2.5 py-1 rounded border border-[#cfc8bc] dark:border-[#333] bg-white dark:bg-[#18181b] text-[#18181b] dark:text-[#f3f1ec] hover:border-[#1d4e89]"
+                    >
+                      Load Sample Site Parcel &amp; Bores
+                    </button>
+                    {geoJsonText.trim().length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          try {
+                            const overlay = parseGeoJsonOverlay(
+                              geoJsonText,
+                              site,
+                              result.widthM,
+                              result.heightM,
+                              'pasted_layer.geojson'
+                            );
+                            setGeoJsonOverlay(overlay);
+                            setGeoJsonError(null);
+                            setMapView('local_canvas');
+                          } catch (err) {
+                            setGeoJsonError(err instanceof Error ? err.message : 'Invalid GeoJSON syntax.');
+                          }
+                        }}
+                        className="px-2.5 py-1 rounded bg-[#1d4e89] text-white font-medium hover:bg-[#163d6b]"
+                      >
+                        Apply Pasted GeoJSON
+                      </button>
+                    )}
+                  </div>
+                  <textarea
+                    rows={3}
+                    value={geoJsonText}
+                    onChange={(e) => setGeoJsonText(e.target.value)}
+                    placeholder='Paste RFC 7946 GeoJSON FeatureCollection (Point bores, Polygon site parcel, or LineString PRB)...'
+                    className="w-full px-2.5 py-1.5 font-mono text-[11px] rounded border border-[#cfc8bc] dark:border-[#333] bg-white dark:bg-[#141414] text-[#18181b] dark:text-[#f3f1ec]"
+                  />
+                  {geoJsonError && (
+                    <div className="text-[11px] text-[#9f1d35] dark:text-[#f87171] font-medium">
+                      {geoJsonError}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
           {splitScrubberPct !== null && (
             <div className="mb-3 p-2.5 rounded border border-[#0f766e]/40 bg-[#f0fdfa] dark:bg-[#0d2220] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
               <div className="flex items-center gap-3 font-mono tabular-nums">
@@ -1405,7 +1677,11 @@ export const SpatialSpdeModule: React.FC<SpatialSpdeModuleProps> = React.memo(({
                   return (
                     <tr
                       key={w.id}
-                      className="hover:bg-[#ece7de]/60 dark:hover:bg-[#1f1f1f] transition-colors"
+                      onClick={() => setSelectedLogWellId(w.id)}
+                      title="Click to inspect hydrograph & stratigraphy boring log"
+                      className={`cursor-pointer hover:bg-[#ece7de]/60 dark:hover:bg-[#1f1f1f] transition-colors ${
+                        activeLogWellId === w.id ? 'bg-[#e8e3dc]/80 dark:bg-[#232323]' : ''
+                      }`}
                     >
                       <td className="py-2.5 px-6 font-mono font-medium text-[#18181b] dark:text-[#f3f1ec] whitespace-nowrap">
                         {w.id} <span className="font-sans font-normal text-[#645f57] dark:text-[#9c968d] ml-1">{w.label}</span>
@@ -1451,6 +1727,314 @@ export const SpatialSpdeModule: React.FC<SpatialSpdeModuleProps> = React.memo(({
                     </tr>
                   );
                 })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        {/* Well Hydrograph & Stratigraphy Boring Log Viewer */}
+        {wellHydroLog && (
+          <section className="bg-[#f4f1ea] dark:bg-[#171717] border border-[#cfc8bc] dark:border-[#2a2a2a] rounded-md p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#cfc8bc] dark:border-[#2a2a2a]">
+              <div>
+                <h3 className="text-sm font-semibold text-[#18181b] dark:text-[#f3f1ec]">
+                  Monitoring Well Hydrograph &amp; Stratigraphy Boring Log
+                </h3>
+                <p className="text-xs text-[#645f57] dark:text-[#9c968d] mt-0.5">
+                  Dual-axis water-table elevation (mASL) vs. {site.analyte} concentration and borehole lithology screen interval
+                </p>
+              </div>
+              <select
+                value={activeLogWellId}
+                onChange={(e) => setSelectedLogWellId(e.target.value)}
+                aria-label="Select monitoring well for hydrograph and boring log"
+                className="text-xs font-mono px-2.5 py-1.5 rounded border border-[#cfc8bc] dark:border-[#333] bg-white dark:bg-[#1b1b1b] text-[#18181b] dark:text-[#f3f1ec]"
+              >
+                {result.wells.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.id} — {w.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+              {/* Dual-Axis Hydrograph SVG */}
+              <div className="lg:col-span-7 p-4 rounded border border-[#d6d0c4] dark:border-[#2b2b2b] bg-white dark:bg-[#18181b] space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold text-[#18181b] dark:text-[#f3f1ec]">
+                    {wellHydroLog.wellId} Hydrograph (8 Quarters)
+                  </span>
+                  <div className="flex items-center gap-3 text-[11px] font-mono">
+                    <span className="text-[#1d4e89] dark:text-[#93c5fd]">━ Water Table (mASL)</span>
+                    <span className="text-[#9f1d35] dark:text-[#f87171]">● Conc ({site.gwUnit})</span>
+                  </div>
+                </div>
+                <svg viewBox="0 0 460 190" className="w-full h-auto block">
+                  <rect x={48} y={16} width={362} height={140} fill="none" stroke="#e2e8f0" strokeWidth={0.8} />
+                  {(() => {
+                    const pts = wellHydroLog.hydrograph;
+                    const minWt = Math.min(...pts.map((p) => p.waterTableMasl)) - 0.5;
+                    const maxWt = Math.max(...pts.map((p) => p.waterTableMasl)) + 0.5;
+                    const maxC = Math.max(result.criterion * 1.3, ...pts.map((p) => p.conc * 1.15), 0.1);
+                    const xAt = (i: number) => 66 + (i / Math.max(1, pts.length - 1)) * 326;
+                    const yWt = (v: number) => 156 - ((v - minWt) / Math.max(0.2, maxWt - minWt)) * 134;
+                    const yC = (v: number) => 156 - Math.min(1, v / maxC) * 134;
+                    const critY = yC(result.criterion);
+                    return (
+                      <>
+                        {/* Left Y ticks (Conc) */}
+                        {[0, 0.5, 1].map((f) => (
+                          <text
+                            key={`c-${f}`}
+                            x={42}
+                            y={156 - f * 134 + 3}
+                            textAnchor="end"
+                            fontSize={8.5}
+                            fontFamily="IBM Plex Mono, monospace"
+                            fill="#9f1d35"
+                          >
+                            {(f * maxC).toFixed(2)}
+                          </text>
+                        ))}
+                        {/* Right Y ticks (Water table mASL) */}
+                        {[0, 0.5, 1].map((f) => (
+                          <text
+                            key={`wt-${f}`}
+                            x={415}
+                            y={156 - f * 134 + 3}
+                            textAnchor="start"
+                            fontSize={8.5}
+                            fontFamily="IBM Plex Mono, monospace"
+                            fill="#1d4e89"
+                          >
+                            {(minWt + f * (maxWt - minWt)).toFixed(1)}m
+                          </text>
+                        ))}
+                        {/* Criterion line */}
+                        <line
+                          x1={48}
+                          x2={410}
+                          y1={critY}
+                          y2={critY}
+                          stroke={PUB_COLORS.claret}
+                          strokeDasharray="4 3"
+                          strokeWidth={1.1}
+                        />
+                        {/* Water table polyline */}
+                        <polyline
+                          fill="none"
+                          stroke={PUB_COLORS.prussian}
+                          strokeWidth={2}
+                          points={pts.map((p, i) => `${xAt(i)},${yWt(p.waterTableMasl)}`).join(' ')}
+                        />
+                        {/* Concentration polyline & points */}
+                        <polyline
+                          fill="none"
+                          stroke={PUB_COLORS.claret}
+                          strokeWidth={2}
+                          strokeDasharray="2 2"
+                          points={pts.map((p, i) => `${xAt(i)},${yC(p.conc)}`).join(' ')}
+                        />
+                        {pts.map((p, i) => (
+                          <g key={p.quarter}>
+                            <circle
+                              cx={xAt(i)}
+                              cy={yC(p.conc)}
+                              r={4}
+                              fill={p.censored ? '#ffffff' : PUB_COLORS.claret}
+                              stroke={PUB_COLORS.claret}
+                              strokeWidth={1.5}
+                            />
+                            <text
+                              x={xAt(i)}
+                              y={174}
+                              textAnchor="middle"
+                              fontSize={8.5}
+                              fontFamily="IBM Plex Mono, monospace"
+                              fill="#64748b"
+                            >
+                              {p.quarter}
+                            </text>
+                          </g>
+                        ))}
+                      </>
+                    );
+                  })()}
+                </svg>
+                <div className="text-[11px] text-[#645f57] dark:text-[#9c968d] font-mono">
+                  Hollow markers denote left-censored &lt;LOR samples · Surface Elev: {wellHydroLog.surfaceElevMasl.toFixed(2)} mASL
+                </div>
+              </div>
+
+              {/* Stratigraphy Boring Log */}
+              <div className="lg:col-span-5 p-4 rounded border border-[#d6d0c4] dark:border-[#2b2b2b] bg-white dark:bg-[#18181b] space-y-2.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-[#18181b] dark:text-[#f3f1ec]">
+                    Borehole Lithology &amp; Screen Log
+                  </span>
+                  <span className="font-mono text-[11px] text-[#0f766e] dark:text-[#34d399]">
+                    Screen {wellHydroLog.screenTopM}–{wellHydroLog.screenBottomM} m bgl
+                  </span>
+                </div>
+                <div className="space-y-1.5">
+                  {wellHydroLog.lithology.map((layer) => {
+                    const isScreened =
+                      layer.toM >= wellHydroLog.screenTopM && layer.fromM <= wellHydroLog.screenBottomM;
+                    return (
+                      <div
+                        key={`${layer.fromM}-${layer.toM}`}
+                        className="flex items-stretch gap-2.5 text-xs border border-[#e5dfd4] dark:border-[#2a2a2a] rounded overflow-hidden"
+                      >
+                        <div
+                          className="w-4 shrink-0"
+                          style={{ backgroundColor: layer.colorHex }}
+                          title={layer.uscsCode}
+                        />
+                        <div className="py-1.5 pr-2.5 flex-1 min-w-0 flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="font-medium text-[#18181b] dark:text-[#f3f1ec] truncate">
+                              {layer.soilType}{' '}
+                              {isScreened && (
+                                <span className="font-mono text-[10px] text-[#0f766e] dark:text-[#34d399]">
+                                  [SCREENED]
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[10px] font-mono text-[#645f57] dark:text-[#9c968d]">
+                              USCS {layer.uscsCode} · K ≈ {layer.kMDay} m/d
+                            </div>
+                          </div>
+                          <div className="font-mono tabular-nums text-[11px] text-[#524d46] dark:text-[#a8a298] shrink-0">
+                            {layer.fromM.toFixed(1)}–{layer.toM.toFixed(1)} m
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* Long-Term Monitoring (LTM) Well Network Optimizer */}
+        <section className="bg-[#f4f1ea] dark:bg-[#171717] border border-[#cfc8bc] dark:border-[#2a2a2a] rounded-md p-6 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-[#cfc8bc] dark:border-[#2a2a2a]">
+            <div>
+              <h3 className="text-sm font-semibold text-[#18181b] dark:text-[#f3f1ec]">
+                Long-Term Monitoring (LTM) Well Network Optimizer
+              </h3>
+              <p className="text-xs text-[#645f57] dark:text-[#9c968d] mt-0.5">
+                Ranks every monitoring bore by marginal SPDE spatial information gain to trim redundant lab spend without sacrificing contour accuracy
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-4 text-xs">
+              <label className="flex items-center gap-2">
+                <span className="text-[#645f57] dark:text-[#9c968d]">Cost/Event</span>
+                <input
+                  type="range"
+                  min={400}
+                  max={2200}
+                  step={50}
+                  value={ltmCostPerEvent}
+                  onChange={(e) => setLtmCostPerEvent(Number(e.target.value))}
+                  className="w-20 sci-slider"
+                />
+                <span className="font-mono font-semibold tabular-nums">
+                  {jurisdiction.currency} {ltmCostPerEvent}
+                </span>
+              </label>
+              <label className="flex items-center gap-2">
+                <span className="text-[#645f57] dark:text-[#9c968d]">RMSE Tol.</span>
+                <input
+                  type="range"
+                  min={2}
+                  max={15}
+                  step={1}
+                  value={ltmRmseTol}
+                  onChange={(e) => setLtmRmseTol(Number(e.target.value))}
+                  className="w-20 sci-slider"
+                />
+                <span className="font-mono font-semibold tabular-nums">{ltmRmseTol}%</span>
+              </label>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="p-3 rounded border border-[#d6d0c4] dark:border-[#2b2b2b] bg-[#faf8f4] dark:bg-[#1c1c1c]">
+              <div className="text-[11px] text-[#645f57] dark:text-[#9c968d]">Optimized Annual Lab Spend</div>
+              <div className="text-lg font-mono font-bold tabular-nums text-[#18181b] dark:text-[#f3f1ec]">
+                {jurisdiction.currency} {Math.round(ltmPlan.optimizedAnnualCost).toLocaleString()}
+              </div>
+              <div className="text-[11px] text-[#645f57] dark:text-[#9c968d]">
+                vs {Math.round(ltmPlan.baselineAnnualCost).toLocaleString()} quarterly all-bore
+              </div>
+            </div>
+            <div className="p-3 rounded border border-[#d6d0c4] dark:border-[#2b2b2b] bg-[#faf8f4] dark:bg-[#1c1c1c]">
+              <div className="text-[11px] text-[#645f57] dark:text-[#9c968d]">Annual Sampling Savings</div>
+              <div className="text-lg font-mono font-bold tabular-nums text-[#0f766e] dark:text-[#34d399]">
+                {jurisdiction.currency} {Math.round(ltmPlan.annualSavings).toLocaleString()} ({ltmPlan.savingsPct.toFixed(0)}%)
+              </div>
+              <div className="text-[11px] text-[#645f57] dark:text-[#9c968d]">Recurring yearly OpEx cut</div>
+            </div>
+            <div className="p-3 rounded border border-[#d6d0c4] dark:border-[#2b2b2b] bg-[#faf8f4] dark:bg-[#1c1c1c]">
+              <div className="text-[11px] text-[#645f57] dark:text-[#9c968d]">Spatial Accuracy Preserved</div>
+              <div className="text-lg font-mono font-bold tabular-nums text-[#1d4e89] dark:text-[#93c5fd]">
+                {ltmPlan.spatialRmsePreservedPct.toFixed(1)}%
+              </div>
+              <div className="text-[11px] text-[#645f57] dark:text-[#9c968d]">SPDE contour retention</div>
+            </div>
+            <div className="p-3 rounded border border-[#d6d0c4] dark:border-[#2b2b2b] bg-[#faf8f4] dark:bg-[#1c1c1c]">
+              <div className="text-[11px] text-[#645f57] dark:text-[#9c968d]">Schedule Allocation</div>
+              <div className="text-sm font-mono font-semibold tabular-nums text-[#18181b] dark:text-[#f3f1ec] mt-1">
+                {ltmPlan.quarterlyCount} Qtr · {ltmPlan.semiAnnualCount} Semi · {ltmPlan.retireCount} Annual
+              </div>
+              <div className="text-[11px] text-[#645f57] dark:text-[#9c968d]">Receptor bores locked Qtr</div>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto border border-[#d6d0c4] dark:border-[#2b2b2b] rounded bg-white dark:bg-[#18181b]">
+            <table className="w-full text-xs text-left border-collapse">
+              <thead>
+                <tr className="bg-[#ece7de] dark:bg-[#1f1f1f] border-b border-[#cfc8bc] dark:border-[#2a2a2a] text-[11px] text-[#524d46] dark:text-[#a8a298]">
+                  <th className="py-2 px-3 font-semibold">Bore</th>
+                  <th className="py-2 px-3 font-semibold text-right">Info Gain</th>
+                  <th className="py-2 px-3 font-semibold text-right">Nearest Neighbor</th>
+                  <th className="py-2 px-3 font-semibold">Recommended Tier</th>
+                  <th className="py-2 px-3 font-semibold text-right">Annual Cost</th>
+                  <th className="py-2 px-3 font-semibold">Optimization Rationale</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#e5dfd4] dark:divide-[#262626]">
+                {ltmPlan.wells.map((w) => (
+                  <tr key={w.wellId} className="hover:bg-[#faf8f4] dark:hover:bg-[#1e1e1e]">
+                    <td className="py-2 px-3 font-mono font-semibold text-[#18181b] dark:text-[#f3f1ec] whitespace-nowrap">
+                      {w.wellId}
+                    </td>
+                    <td className="py-2 px-3 text-right font-mono tabular-nums text-[#1d4e89] dark:text-[#93c5fd]">
+                      {w.informationGainPct.toFixed(1)}%
+                    </td>
+                    <td className="py-2 px-3 text-right font-mono tabular-nums text-[#524d46] dark:text-[#a8a298]">
+                      {w.nearestNeighborM.toFixed(0)} m
+                    </td>
+                    <td className="py-2 px-3 whitespace-nowrap font-mono text-[11px] font-semibold">
+                      {w.tier === 'quarterly' && (
+                        <span className="text-[#9f1d35] dark:text-[#f87171]">● Keep Quarterly (4×/yr)</span>
+                      )}
+                      {w.tier === 'semi_annual' && (
+                        <span className="text-[#1d4e89] dark:text-[#93c5fd]">◐ Semi-Annual (2×/yr)</span>
+                      )}
+                      {w.tier === 'retire_sentinel' && (
+                        <span className="text-[#0f766e] dark:text-[#34d399]">○ Annual / Retire (1×/yr)</span>
+                      )}
+                    </td>
+                    <td className="py-2 px-3 text-right font-mono tabular-nums text-[#18181b] dark:text-[#f3f1ec]">
+                      {jurisdiction.currency} {w.annualLabCost.toLocaleString()}
+                    </td>
+                    <td className="py-2 px-3 text-[#524d46] dark:text-[#a8a298]">{w.rationale}</td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
